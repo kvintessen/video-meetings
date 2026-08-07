@@ -36,3 +36,8 @@ next-env.d.ts
 
 # vercel
 .vercel
+
+# Claude Code skills (installed/deployed locally, like node_modules)
+/.agents/
+/.claude/skills/
+/skills-lock.json
