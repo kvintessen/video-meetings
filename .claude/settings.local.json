@@ -1,0 +1,18 @@
+{
+  "permissions": {
+    "allow": [
+      "PowerShell(wsl.exe -d Ubuntu -- bash /home/kvintessen/projects/video-meetings/install.sh 2>&1 | Out-String -Width 300)",
+      "PowerShell(wsl.exe -d Ubuntu -- bash /home/kvintessen/projects/video-meetings/verify.sh 2>&1 | Out-String -Width 300)",
+      "PowerShell(wsl.exe -d Ubuntu -- bash /home/kvintessen/projects/video-meetings/verify2.sh 2>&1 | Out-String -Width 300)",
+      "PowerShell(wsl.exe -d Ubuntu -- bash /home/kvintessen/projects/video-meetings/smoke.sh 2>&1 | Out-String -Width 300)",
+      "PowerShell(wsl.exe -d Ubuntu -- bash /home/kvintessen/projects/video-meetings/smoke2.sh 2>&1 | Out-String -Width 300)",
+      "PowerShell(wsl.exe -d Ubuntu -- bash -lc 'command -v docker; docker --version; docker compose version')",
+      "PowerShell(docker compose version *)",
+      "PowerShell(docker compose build *)",
+      "PowerShell(Start-Process -FilePath \"C:\\\\Users\\\\kvintessen\\\\AppData\\\\Local\\\\Programs\\\\DockerDesktop\\\\Docker Desktop.exe\")",
+      "PowerShell(\"Launched Docker Desktop, waiting for daemon...\")",
+      "PowerShell(docker compose up *)",
+      "PowerShell(docker compose *)"
+    ]
+  }
+}
