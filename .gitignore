@@ -41,3 +41,6 @@ next-env.d.ts
 /.agents/
 /.claude/skills/
 /skills-lock.json
+
+# Claude Code local settings (machine/session-specific permissions)
+/.claude/settings.local.json
