@@ -63,6 +63,10 @@ npm run test:debug
 
 Обёртки из корня репозитория: `npm run dev:api`, `npm run build:api`, `npm run lint:api`, `npm run format:api`, `npm run test:api`, `npm run test:e2e:api` — например, `docker compose exec api npm run test:e2e:api`.
 
+## Скиллы
+
+- **`nestjs-best-practices`** — вызывай при написании, ревью или рефакторинге кода `apps/api`: паттерны модулей, dependency injection, безопасность, производительность NestJS. Использовать по назначению, не дожидаясь явной просьбы (см. также сводную таблицу в корневом `CLAUDE.md`).
+
 ## Соглашения
 
 - Модульная структура NestJS: каждая фича — свой модуль, регистрируется в `app.module.ts` (или в своём модуле, импортируемом туда).
