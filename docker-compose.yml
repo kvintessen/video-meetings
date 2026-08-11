@@ -91,6 +91,9 @@ services:
       - DATABASE_URL=postgresql://postgres:postgres@db:5432/video_meetings?schema=public
       - JWT_SECRET=dev-secret-change-me
       - JWT_EXPIRES_IN=1h
+      # Источник, которому разрешён CORS (адрес web в браузере, а не имя
+      # docker-сервиса — из браузера пользователя запрос идёт на localhost).
+      - CORS_ORIGIN=http://localhost:3000
     # Prisma Client не хранится в git, миграции применяем до старта приложения.
     command: >
       sh -c "npm run prisma:generate --workspace=api &&

@@ -8,7 +8,7 @@ NestJS бэкенд (TypeScript). Часть монорепозитория — 
 apps/api/
 ├── src/
 │   ├── main.ts                  — точка входа (bootstrap Nest-приложения)
-│   ├── setup-app.ts             — общая настройка (ValidationPipe) для main.ts и e2e
+│   ├── setup-app.ts             — общая настройка (ValidationPipe, CORS) для main.ts и e2e
 │   ├── load-env.ts              — загрузка .env/.env.test для Prisma CLI и e2e
 │   ├── app.module.ts            — корневой модуль (ConfigModule, PrismaModule, AuthModule)
 │   ├── app.controller.ts        — корневой контроллер
@@ -70,6 +70,7 @@ npm run test:debug
 - Линтер: typescript-eslint (`recommendedTypeChecked`) + prettier как eslint-правило. В конфиге отключено `@typescript-eslint/no-explicit-any` и понижены до warn `no-floating-promises`/`no-unsafe-argument` — учитывай это при добавлении кода.
 - `dist/` — билд-артефакт, не редактировать вручную.
 - Docker: dev-запуск описан в `Dockerfile.dev` и в корневом `docker-compose.yml` (сервис `api`, порт хоста 3001 → порт контейнера 3000).
+- CORS включён в `setup-app.ts` (`app.enableCors`) для main.ts и e2e. Разрешённый источник — `CORS_ORIGIN` (переменная окружения, по умолчанию `http://localhost:3000`; в `docker-compose.yml`, `.env`, `.env.example`, `.env.test` уже задана): адрес web в браузере пользователя, а не docker-имя сервиса `web`. `credentials: true` — на случай будущих запросов из браузера с cookie/`Authorization`.
 
 ### База данных и Prisma
 
