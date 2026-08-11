@@ -1,10 +1,7 @@
-import { Inject, UnauthorizedException } from '@nestjs/common';
-import { CommandHandler, ICommandHandler } from '@nestjs/cqrs';
+import { UnauthorizedException } from '@nestjs/common';
+import { CommandHandler, ICommandHandler, QueryBus } from '@nestjs/cqrs';
 import { compare } from 'bcryptjs';
-import { USERS_REPOSITORY } from '../../users/users.repository';
-// isolatedModules + emitDecoratorMetadata: типы в декорированной сигнатуре
-// нужно импортировать через `import type`
-import type { UsersRepository } from '../../users/users.repository';
+import { FindUserByEmailQuery } from '../../users/queries';
 import { AccessTokenService } from '../access-token.service';
 import { AuthResponse } from '../dto/auth-response.dto';
 import { LoginUserCommand } from './login-user.command';
@@ -21,12 +18,12 @@ const INVALID_CREDENTIALS = 'Неверный e-mail или пароль';
 @CommandHandler(LoginUserCommand)
 export class LoginUserHandler implements ICommandHandler<LoginUserCommand> {
   constructor(
-    @Inject(USERS_REPOSITORY) private readonly users: UsersRepository,
+    private readonly queries: QueryBus,
     private readonly accessTokens: AccessTokenService,
   ) {}
 
   async execute({ email, password }: LoginUserCommand): Promise<AuthResponse> {
-    const user = await this.users.findByEmail(email);
+    const user = await this.queries.execute(new FindUserByEmailQuery(email));
     const passwordMatches = await compare(
       password,
       user?.passwordHash ?? DUMMY_PASSWORD_HASH,

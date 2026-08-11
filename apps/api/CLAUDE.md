@@ -10,15 +10,16 @@ apps/api/
 │   ├── main.ts                  — точка входа (bootstrap Nest-приложения)
 │   ├── setup-app.ts             — общая настройка (ValidationPipe, CORS) для main.ts и e2e
 │   ├── load-env.ts              — загрузка .env/.env.test для Prisma CLI и e2e
-│   ├── app.module.ts            — корневой модуль (ConfigModule, PrismaModule, AuthModule)
+│   ├── app.module.ts            — корневой модуль (ConfigModule, PrismaModule, UsersModule,
+│   │                              AuthModule)
 │   ├── app.controller.ts        — корневой контроллер
 │   ├── app.controller.spec.ts   — unit-тест контроллера
 │   ├── app.service.ts           — корневой сервис
 │   ├── prisma/                  — PrismaService (Prisma Client) + глобальный PrismaModule
-│   ├── users/                   — интерфейс UsersRepository (токен USERS_REPOSITORY)
-│   │                              и его Prisma-реализация
-│   ├── auth/                    — логин и регистрация по CQRS (контроллер, команды,
-│   │                              обработчики, AccessTokenService, DTO)
+│   ├── users/                   — модуль пользователей по CQRS: создание и поиск
+│   │                              (интерфейс UsersRepository/USERS_REPOSITORY, команды, запросы)
+│   ├── auth/                    — модуль авторизации по CQRS: логин/регистрация, генерация
+│   │                              и проверка токенов (контроллер, команды, AccessTokenService)
 │   └── generated/prisma/        — сгенерированный Prisma Client (не коммитится)
 ├── prisma/
 │   ├── schema.prisma            — модели (User → таблица users)
@@ -83,7 +84,7 @@ npm run test:debug
 - Prisma CLI не читает `.env` сам — переменные грузит `prisma.config.ts` через `src/load-env.ts`: при `NODE_ENV=test` берётся `.env.test`, иначе `.env`. Тот же порядок у `ConfigModule` в `app.module.ts`.
 - `docker-compose.yml` передаёт контейнеру `api` `DATABASE_URL`/`JWT_*` от базы разработки, а dotenv и `ConfigModule` по умолчанию не перетирают уже заданные переменные. Поэтому в тестовом режиме `load-env.ts` грузит `.env.test` с `override: true` (и только его — со списком путей dotenv в режиме override отдал бы приоритет обычному `.env`) и проверяет, что база называется `*_test`. Не убирай override — без него e2e идут в базу разработки и чистят её.
 - Базы: `video_meetings` (разработка) и `video_meetings_test` (e2e-тесты, создаётся init-скриптом `docker/postgres/init`). Обе в сервисе `db` из корневого `docker-compose.yml`.
-- Доступ к данным идёт через интерфейс `UsersRepository` (токен `USERS_REPOSITORY`) — сервисы не зависят от Prisma напрямую.
+- Доступ к данным идёт через интерфейс `UsersRepository` (токен `USERS_REPOSITORY`), инжектируется только внутри `users` — сервисы не зависят от Prisma напрямую (детали — «Авторизация и пользователи (CQRS)»).
 
 ### Тесты
 
@@ -92,29 +93,42 @@ npm run test:debug
 - Окружение e2e выставляет `test/setup-env.ts` (`setupFiles` в `jest-e2e.json`) — до импорта `AppModule`. Он же принудительно ставит `NODE_ENV=test`: сам jest делает это, только если переменная пустая, а из docker-compose приходит `NODE_ENV=development`.
 - В конфигах jest есть `moduleNameMapper` для `.js` → `.ts` (сгенерированный Prisma-клиент импортирует файлы с расширением `.js`), а `test:e2e` запускается с `NODE_OPTIONS=--experimental-vm-modules` — иначе падает динамический импорт wasm-компилятора Prisma.
 
-### Авторизация (CQRS)
+### Авторизация и пользователи (CQRS)
 
-Модуль `auth` построен на `@nestjs/cqrs`:
+`auth` и `users` — независимые модули на `@nestjs/cqrs`, не импортирующие друг друга: связь
+только через общую шину `CommandBus`/`QueryBus` (оба импортируют `CqrsModule`, оба
+зарегистрированы в `app.module.ts` как сиблинги).
 
 ```
-src/auth/
-├── auth.module.ts            — импортирует CqrsModule, UsersModule, JwtModule
+src/users/                    — создание и поиск пользователей (персистентность)
+├── users.module.ts           — CqrsModule, провайдер USERS_REPOSITORY (Prisma) + обработчики
+├── users.repository.ts       — интерфейс UsersRepository, токен USERS_REPOSITORY
+├── prisma-users.repository.ts
+├── commands/
+│   ├── create-user.command.ts / .handler.ts
+│   └── index.ts               — USERS_COMMAND_HANDLERS
+└── queries/
+    ├── find-user-by-email.query.ts / .handler.ts
+    └── index.ts                — USERS_QUERY_HANDLERS
+
+src/auth/                     — генерация/проверка токенов, хэширование и сверка пароля
+├── auth.module.ts            — CqrsModule, JwtModule
 ├── auth.controller.ts        — только маппинг HTTP → команда через CommandBus
 ├── access-token.service.ts   — подпись JWT (общий шаг всех команд)
 ├── commands/
 │   ├── register-user.command.ts / .handler.ts
 │   ├── login-user.command.ts   / .handler.ts
-│   └── index.ts              — реэкспорт команд + AUTH_COMMAND_HANDLERS
-└── dto/                      — AuthCredentialsDto, AuthResponse/JwtPayload
+│   └── index.ts               — AUTH_COMMAND_HANDLERS
+└── dto/                       — AuthCredentialsDto, AuthResponse/JwtPayload
 ```
 
 Правила:
 
 - Контроллер не содержит бизнес-логики: разбирает DTO и делает `commandBus.execute(new XCommand(...))`.
-- Команды наследуют типизированный `Command<TResult>` из `@nestjs/cqrs` — тип результата выводится в `execute()`, отдельный дженерик не нужен.
-- Один обработчик на команду, помечен `@CommandHandler(XCommand)` и добавлен в `AUTH_COMMAND_HANDLERS` (`commands/index.ts`) — из этого массива он попадает в `providers` модуля.
-- Логин — тоже команда, не запрос: он меняет состояние сессии и намеренно не кэшируется. `QueryBus`/`EventBus` пока не используются; появится чтение (профиль, сессии) — заводи `queries/` по той же схеме.
-- Новая операция авторизации = новая пара команда+обработчик, а не метод в общем сервисе.
+- Команды/запросы наследуют типизированные `Command<TResult>`/`Query<TResult>` из `@nestjs/cqrs` — тип результата выводится в `execute()`, отдельный дженерик не нужен.
+- Один обработчик на команду/запрос, помечен `@CommandHandler(XCommand)`/`@QueryHandler(XQuery)` и добавлен в `*_COMMAND_HANDLERS`/`*_QUERY_HANDLERS` (`commands/index.ts`, `queries/index.ts`).
+- `auth` получает данные о пользователе только через `FindUserByEmailQuery`/`CreateUserCommand` — не добавляй `imports: [UsersModule]` в `AuthModule` (и наоборот), связь между модулями только через шину CQRS.
+- Новая операция = новая пара команда/запрос + обработчик в соответствующем модуле, а не метод в общем сервисе.
 
 Контракт HTTP:
 
