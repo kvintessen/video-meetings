@@ -43,7 +43,12 @@ services:
     environment:
       - HOME=/home/app
       - NPM_CONFIG_CACHE=/home/app/.npm-cache
-      - NODE_ENV=development
+      # Адрес бэкенда для серверных запросов web (server actions/RSC).
+      # Имя сервиса, а не localhost: запрос уходит изнутри docker-сети.
+      - API_URL=http://api:3000
+      # NODE_ENV намеренно не задан: Next.js выставляет его сам (development для
+      # `next dev`, production для `next build`). Прибитый development ломает
+      # `next build` — React собирается в dev-режиме и пререндер падает.
       # На Linux bind-mount отдаёт inotify-события напрямую, опрос не нужен.
       # На macOS/Windows может понадобиться WATCHPACK_POLLING=true.
     command: npm run dev --workspace=web -- -p 3000 -H 0.0.0.0

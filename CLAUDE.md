@@ -99,7 +99,7 @@ npm run test:e2e:api
 `docker-compose.yml` поднимает сервисы для локальной разработки:
 
 - `deps` → одноразовый сервис: единственное место, где выполняется `npm install`. `web` и `api` стартуют только после его успешного завершения (`service_completed_successfully`), поэтому параллельных установок в общий `node_modules` не бывает.
-- `web` → порт `3000`
+- `web` → порт `3000`; переменная `API_URL=http://api:3000` — адрес бэкенда для серверных запросов Next.js (server actions, RSC), см. `apps/web/CLAUDE.md`
 - `api` → порт `3001` (внутри контейнера слушает `3000`), стартует после healthcheck `db`
 - `db` → Postgres 17, порт `5432`
 
