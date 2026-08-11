@@ -1,6 +1,6 @@
 /**
- * Иконки страницы регистрации. Инлайн-SVG, чтобы не тащить отдельный
- * пакет с иконками ради пяти глифов.
+ * Общие иконки приложения. Инлайн-SVG, чтобы не тащить отдельный пакет
+ * с иконками ради полутора десятков глифов.
  */
 
 type IconProps = {
@@ -67,6 +67,47 @@ export function VideoIcon({ className = 'size-4' }: IconProps) {
     <svg className={className} {...baseProps}>
       <rect height="12" rx="2.5" width="14" x="2.5" y="6" />
       <path d="m16.5 13 5 3V8l-5 3z" />
+    </svg>
+  );
+}
+
+export function LogOutIcon({ className = 'size-4' }: IconProps) {
+  return (
+    <svg className={className} {...baseProps}>
+      <path d="M9 21H5.5A2.5 2.5 0 0 1 3 18.5v-13A2.5 2.5 0 0 1 5.5 3H9" />
+      <path d="m15.5 8 4 4-4 4" />
+      <path d="M19.25 12h-11" />
+    </svg>
+  );
+}
+
+export function CalendarIcon({ className = 'size-4' }: IconProps) {
+  return (
+    <svg className={className} {...baseProps}>
+      <rect height="16.5" rx="2.5" width="17" x="3.5" y="5" />
+      <path d="M3.5 9.5h17" />
+      <path d="M8 3v3.5" />
+      <path d="M16 3v3.5" />
+    </svg>
+  );
+}
+
+export function UsersIcon({ className = 'size-4' }: IconProps) {
+  return (
+    <svg className={className} {...baseProps}>
+      <circle cx="9" cy="8" r="3.25" />
+      <path d="M3.5 19.5c0-3.2 2.5-5.5 5.5-5.5s5.5 2.3 5.5 5.5" />
+      <path d="M15.5 5.6a3.25 3.25 0 0 1 0 6.3" />
+      <path d="M17.5 14.3c2.4.5 3.9 2.5 3.9 5.2" />
+    </svg>
+  );
+}
+
+export function PlusIcon({ className = 'size-4' }: IconProps) {
+  return (
+    <svg className={className} {...baseProps}>
+      <path d="M12 5v14" />
+      <path d="M5 12h14" />
     </svg>
   );
 }

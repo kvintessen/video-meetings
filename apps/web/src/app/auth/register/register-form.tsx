@@ -8,6 +8,7 @@ import {
   Form,
   InputGroup,
   Label,
+  Link,
   Spinner,
   TextField,
 } from '@heroui/react';
@@ -31,7 +32,7 @@ import {
   EyeIcon,
   EyeOffIcon,
   LockIcon,
-} from './icons';
+} from '../../icons';
 
 interface FieldErrors {
   email?: string;
@@ -226,6 +227,10 @@ export function RegisterForm() {
             </>
           )}
         </Button>
+
+        <p className="text-center text-sm text-muted">
+          Уже есть аккаунт? <Link href="/auth/login">Войти</Link>
+        </p>
 
         <p className="text-center text-xs text-muted">
           Регистрируясь, вы соглашаетесь с условиями использования сервиса.

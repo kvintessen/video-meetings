@@ -32,3 +32,52 @@ export async function storeAccessToken(accessToken: string): Promise<void> {
     maxAge: ACCESS_TOKEN_MAX_AGE_SECONDS,
   });
 }
+
+/** Удаляет cookie с access-токеном — выход из аккаунта. */
+export async function clearAccessToken(): Promise<void> {
+  const cookieStore = await cookies();
+
+  cookieStore.delete(ACCESS_TOKEN_COOKIE);
+}
+
+export interface Session {
+  email: string;
+}
+
+/**
+ * Текущая сессия для отображения (например, e-mail в приветствии на главной).
+ * Читает payload JWT из cookie, но не проверяет подпись — токен кладёт только
+ * наш собственный сервер (см. `storeAccessToken`), а авторизацию запросов
+ * к бэкенду всё равно проверяет он сам. Как и `hasAccessToken`, этого
+ * достаточно для UI и не заменяет серверную проверку.
+ */
+export async function getSession(): Promise<Session | null> {
+  const cookieStore = await cookies();
+  const token = cookieStore.get(ACCESS_TOKEN_COOKIE)?.value;
+
+  if (!token) {
+    return null;
+  }
+
+  const email = decodeJwtEmail(token);
+
+  return email ? { email } : null;
+}
+
+function decodeJwtEmail(token: string): string | null {
+  const payloadSegment = token.split('.')[1];
+
+  if (!payloadSegment) {
+    return null;
+  }
+
+  try {
+    const payload = JSON.parse(
+      Buffer.from(payloadSegment, 'base64url').toString('utf8'),
+    ) as { email?: unknown };
+
+    return typeof payload.email === 'string' ? payload.email : null;
+  } catch {
+    return null;
+  }
+}

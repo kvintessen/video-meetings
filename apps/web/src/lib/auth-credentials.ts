@@ -30,10 +30,18 @@ export function validateEmail(email: string): string | null {
   return EMAIL_PATTERN.test(normalized) ? null : 'E-mail должен быть валидным';
 }
 
-/** Возвращает текст ошибки или `null`, если значение валидно. */
-export function validatePassword(password: string): string | null {
+/**
+ * Возвращает текст ошибки или `null`, если значение валидно.
+ *
+ * `emptyMessage` различается для регистрации («Придумайте пароль» — пароля
+ * ещё не существует) и входа («Введите пароль» — он уже есть у пользователя).
+ */
+export function validatePassword(
+  password: string,
+  emptyMessage = 'Придумайте пароль',
+): string | null {
   if (!password) {
-    return 'Придумайте пароль';
+    return emptyMessage;
   }
 
   return password.length >= PASSWORD_MIN_LENGTH

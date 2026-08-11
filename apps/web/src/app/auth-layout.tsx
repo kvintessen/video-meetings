@@ -1,14 +1,6 @@
-import type { Metadata } from 'next';
-import { redirect } from 'next/navigation';
-import { hasAccessToken } from '@/lib/access-token';
-import { ThemeSwitch } from '../theme-switch';
+import type { ReactNode } from 'react';
+import { ThemeSwitch } from './theme-switch';
 import { CheckIcon, VideoIcon } from './icons';
-import { RegisterForm } from './register-form';
-
-export const metadata: Metadata = {
-  title: 'Регистрация — Video Meetings',
-  description: 'Создайте аккаунт Video Meetings по e-mail и паролю',
-};
 
 const HIGHLIGHTS = [
   'HD-видео и звук прямо в браузере',
@@ -16,13 +8,12 @@ const HIGHLIGHTS = [
   'Один аккаунт для всех устройств',
 ];
 
-export default async function RegisterPage() {
-  // Вошедшему пользователю форма регистрации не нужна — она бы предлагала
-  // завести второй аккаунт поверх текущей сессии.
-  if (await hasAccessToken()) {
-    redirect('/');
-  }
-
+/**
+ * Общая обвязка страниц входа и регистрации: декоративная левая колонка с
+ * подсветкой фона и карточка с формой справа. Вынесена сюда, чтобы обе
+ * страницы не дублировали одну и ту же разметку.
+ */
+export function AuthLayout({ children }: { children: ReactNode }) {
   return (
     <main className="relative flex flex-1 flex-col overflow-hidden p-4 sm:p-8">
       <BackgroundGlow />
@@ -71,7 +62,7 @@ export default async function RegisterPage() {
             </p>
           </aside>
 
-          {/* Заголовок живёт внутри RegisterForm: после регистрации форма
+          {/* Заголовок живёт внутри формы: у регистрации после успеха форма
               сменяется экраном успеха со своим собственным заголовком. */}
           <div className="flex flex-col justify-center gap-8 p-6 sm:p-10">
             {/* Ниже lg левая колонка скрыта, и без этого блока на странице не
@@ -85,7 +76,7 @@ export default async function RegisterPage() {
               </span>
             </div>
 
-            <RegisterForm />
+            {children}
           </div>
         </div>
       </div>
