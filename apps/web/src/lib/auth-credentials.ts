@@ -48,3 +48,18 @@ export function validatePassword(
     ? null
     : `Пароль должен быть не короче ${PASSWORD_MIN_LENGTH} символов`;
 }
+
+/**
+ * Возвращает текст ошибки или `null`, если подтверждение совпадает с паролем.
+ * Повторяет проверку `RegisterCredentialsDto` бэкенда (`confirmPassword`).
+ */
+export function validatePasswordConfirmation(
+  password: string,
+  confirmPassword: string,
+): string | null {
+  if (!confirmPassword) {
+    return 'Повторите пароль';
+  }
+
+  return confirmPassword === password ? null : 'Пароли должны совпадать';
+}

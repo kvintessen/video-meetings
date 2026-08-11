@@ -43,3 +43,7 @@ next-env.d.ts
 
 # Claude Code local settings (machine/session-specific permissions)
 /.claude/settings.local.json
+
+# Playwright MCP output
+/.playwright-mcp/
+/screenshot/

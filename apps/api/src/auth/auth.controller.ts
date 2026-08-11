@@ -3,6 +3,7 @@ import { CommandBus } from '@nestjs/cqrs';
 import { LoginUserCommand, RegisterUserCommand } from './commands';
 import { AuthCredentialsDto } from './dto/auth-credentials.dto';
 import { AuthResponse } from './dto/auth-response.dto';
+import { RegisterCredentialsDto } from './dto/register-credentials.dto';
 
 @Controller('auth')
 export class AuthController {
@@ -11,7 +12,7 @@ export class AuthController {
   /** Создаёт пользователя и сразу возвращает access-токен. */
   @Post('register')
   register(
-    @Body() { email, password }: AuthCredentialsDto,
+    @Body() { email, password }: RegisterCredentialsDto,
   ): Promise<AuthResponse> {
     return this.commands.execute(new RegisterUserCommand(email, password));
   }

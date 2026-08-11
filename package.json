@@ -20,12 +20,14 @@
     "test:api": "npm run test --workspace=api",
     "test": "npm run test:api",
     "test:e2e:api": "npm run test:e2e --workspace=api",
-    "test:e2e": "npm run test:e2e:api"
+    "test:e2e": "npm run test:e2e:api",
+    "prepare": "husky"
   },
   "engines": {
     "node": ">=20"
   },
   "devDependencies": {
+    "husky": "^9.1.7",
     "prettier": "^3.4.2"
   }
 }

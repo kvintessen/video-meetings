@@ -24,6 +24,7 @@ import {
   PASSWORD_MIN_LENGTH,
   validateEmail,
   validatePassword,
+  validatePasswordConfirmation,
 } from '@/lib/auth-credentials';
 import { registerAction, type RegisterState } from './actions';
 import {
@@ -37,6 +38,7 @@ import {
 interface FieldErrors {
   email?: string;
   password?: string;
+  confirmPassword?: string;
 }
 
 const INITIAL_STATE: RegisterState = { status: 'idle' };
@@ -52,11 +54,13 @@ export function RegisterForm() {
   // при ответе «e-mail уже занят».
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
   // Ошибки полей — одно состояние на клиентскую проверку и на ответ сервера,
   // чтобы правка поля гасила ошибку независимо от того, кто её выставил.
   const [errors, setErrors] = useState<FieldErrors>(NO_ERRORS);
   const [handledState, setHandledState] = useState<RegisterState>(state);
   const [isPasswordVisible, setPasswordVisible] = useState(false);
+  const [isConfirmPasswordVisible, setConfirmPasswordVisible] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
   const alertRef = useRef<HTMLDivElement>(null);
 
@@ -99,11 +103,13 @@ export function RegisterForm() {
     const nextErrors: FieldErrors = {
       email: validateEmail(email) ?? undefined,
       password: validatePassword(password) ?? undefined,
+      confirmPassword:
+        validatePasswordConfirmation(password, confirmPassword) ?? undefined,
     };
 
     setErrors(nextErrors);
 
-    if (nextErrors.email || nextErrors.password) {
+    if (nextErrors.email || nextErrors.password || nextErrors.confirmPassword) {
       focusFirstError(event.currentTarget, nextErrors, null);
       return;
     }
@@ -219,6 +225,47 @@ export function RegisterForm() {
           <FieldError>{errors.password}</FieldError>
         </TextField>
 
+        <TextField
+          isRequired
+          fullWidth
+          autoComplete="new-password"
+          isInvalid={Boolean(errors.confirmPassword)}
+          name="confirmPassword"
+          type={isConfirmPasswordVisible ? 'text' : 'password'}
+          value={confirmPassword}
+          onChange={(value) => {
+            setConfirmPassword(value);
+            setErrors((current) => ({
+              ...current,
+              confirmPassword: undefined,
+            }));
+          }}
+        >
+          <Label>Подтвердите пароль</Label>
+          <InputGroup>
+            <InputGroup.Prefix>
+              <LockIcon className="size-4 text-muted" />
+            </InputGroup.Prefix>
+            <InputGroup.Input placeholder="Повторите пароль" />
+            <InputGroup.Suffix className="p-0">
+              <Button
+                isIconOnly
+                aria-label={
+                  isConfirmPasswordVisible ? 'Скрыть пароль' : 'Показать пароль'
+                }
+                className="h-full w-11 rounded-s-none md:w-10"
+                size="sm"
+                variant="ghost"
+                onPress={() => setConfirmPasswordVisible((visible) => !visible)}
+              >
+                {isConfirmPasswordVisible ? <EyeOffIcon /> : <EyeIcon />}
+              </Button>
+            </InputGroup.Suffix>
+          </InputGroup>
+          <Description>Введите тот же пароль ещё раз</Description>
+          <FieldError>{errors.confirmPassword}</FieldError>
+        </TextField>
+
         <Button fullWidth isPending={isSubmitting} size="lg" type="submit">
           {({ isPending }) => (
             <>
@@ -246,7 +293,13 @@ function focusFirstError(
   errors: FieldErrors,
   alert: HTMLElement | null,
 ) {
-  const name = errors.email ? 'email' : errors.password ? 'password' : null;
+  const name = errors.email
+    ? 'email'
+    : errors.password
+      ? 'password'
+      : errors.confirmPassword
+        ? 'confirmPassword'
+        : null;
 
   if (name) {
     form?.querySelector<HTMLInputElement>(`[name="${name}"]`)?.focus();

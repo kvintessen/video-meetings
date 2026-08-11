@@ -111,6 +111,27 @@ npm run test:e2e:api
 
 `db` создаёт базу `video_meetings` и, через init-скрипты из `docker/postgres/init`, отдельную `video_meetings_test` для e2e-тестов. Данные лежат в volume `db_data`. Строки подключения — в `apps/api/.env` и `apps/api/.env.test`, хост базы там `db` (имя сервиса), потому что команды выполняются внутри контейнера.
 
+## Git pre-commit хук (husky)
+
+`.husky/pre-commit` перед каждым `git commit` поднимает окружение (если оно не запущено) и прогоняет линт и тесты обоих приложений, включая e2e:
+
+```bash
+docker compose up -d --wait db api web
+
+docker compose exec -T web npm run lint:web
+docker compose exec -T api npm run lint:api
+docker compose exec -T api npm run test:api
+docker compose exec -T api npm run test:e2e:api
+```
+
+Коммит блокируется (`set -e`), если что-то из этого падает.
+
+Стандартный механизм husky — скрипт `prepare` (`package.json`), который на `npm install` сам прописывает `core.hooksPath` — здесь не срабатывает: `npm install` выполняется внутри контейнера `api` (см. «Node.js — только в Docker»), а `git` там не установлен. Поэтому `core.hooksPath` нужно один раз выставить на хосте вручную после клонирования репозитория:
+
+```bash
+git config core.hooksPath .husky
+```
+
 ## Хуки, MCP-серверы и скиллы Claude Code
 
 В `.claude/` настроены хуки, MCP-серверы (`.mcp.json`) и скиллы (`.claude/skills/*`, источники и хэши — `skills-lock.json`). Это не декоративная инфраструктура: если задача попадает в область хука/MCP/скилла — используй его, не решай ту же задачу вручную «с нуля» и не жди, что об этом попросят явно.
