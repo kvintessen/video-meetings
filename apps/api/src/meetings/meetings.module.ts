@@ -29,5 +29,10 @@ import { MEETINGS_QUERY_HANDLERS } from './queries';
     ...MEETINGS_COMMAND_HANDLERS,
     ...MEETINGS_QUERY_HANDLERS,
   ],
+  // MeetingParticipantGuard и MEETINGS_REPOSITORY — за FilesModule: маршруты
+  // meetings/:meetingId/files переиспользуют guard участия этого модуля,
+  // тем же способом, каким MeetingsModule сам переобъявляет JwtAuthGuard
+  // из AuthModule (см. комментарий выше).
+  exports: [MeetingParticipantGuard, MEETINGS_REPOSITORY],
 })
 export class MeetingsModule {}

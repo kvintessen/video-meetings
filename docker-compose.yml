@@ -94,12 +94,26 @@ services:
       # Источник, которому разрешён CORS (адрес web в браузере, а не имя
       # docker-сервиса — из браузера пользователя запрос идёт на localhost).
       - CORS_ORIGIN=http://localhost:3000
+      # Путь совпадает с точкой монтирования именованного volume meeting_files
+      # ниже (относительно рабочей директории npm workspace api — /app/apps/api).
+      - MEETING_FILES_STORAGE_DIR=storage/meeting-files
+      - MEETING_FILE_MAX_SIZE_BYTES=524288000
+      - MEETING_FILE_ALLOWED_RECORDING_MIME_TYPES=audio/mpeg,audio/wav,audio/webm,video/mp4,video/webm,video/quicktime
+      - MEETING_FILE_ALLOWED_ATTACHMENT_MIME_TYPES=application/pdf,image/png,image/jpeg,image/gif,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.ms-powerpoint,application/vnd.openxmlformats-officedocument.presentationml.presentation,text/plain
     # Prisma Client не хранится в git, миграции применяем до старта приложения.
     command: >
       sh -c "npm run prisma:generate --workspace=api &&
              npm run prisma:migrate:deploy --workspace=api &&
              npm run start:dev --workspace=api"
+    volumes:
+      - .:/app
+      - node_home:/home/app
+      # Бинарные пользовательские файлы — не в бинд-маунт репозитория (см.
+      # apps/api/CLAUDE.md, раздел «Файлы встреч»): volume перекрывает эту
+      # поддиректорию внутри /app своим содержимым, управляемым Docker.
+      - meeting_files:/app/apps/api/storage/meeting-files
 
 volumes:
   node_home:
   db_data:
+  meeting_files:

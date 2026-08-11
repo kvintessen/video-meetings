@@ -3,3 +3,7 @@ node_modules
 .env
 
 /src/generated/prisma
+
+# Файлы встреч (см. MEETING_FILES_STORAGE_DIR) — в Docker это отдельный
+# named volume, но локальный дефолтный путь тоже не должен попасть в git.
+/storage
