@@ -1,0 +1,10 @@
+#!/usr/bin/env sh
+
+set -e
+
+docker compose up -d --wait db api web
+
+docker compose exec -T web npm run lint:web
+docker compose exec -T api npm run lint:api
+docker compose exec -T api npm run test:api
+docker compose exec -T api npm run test:e2e:api
