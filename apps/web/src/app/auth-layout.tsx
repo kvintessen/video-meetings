@@ -24,7 +24,15 @@ export function AuthLayout({ children }: { children: ReactNode }) {
         <ThemeSwitch />
       </div>
 
-      <div className="relative mx-auto grid w-full max-w-5xl flex-1 place-content-center py-6">
+      {/* flex, а не grid: у grid с одним неявным auto-треком и
+          place-content-center трек подгоняется под max-content содержимого
+          карточки, а не растягивается на всю ширину контейнера — у формы
+          регистрации контент чуть шире (лишнее поле, абзац об условиях), и
+          карточка на /auth/register оказывалась на 5–10px шире, чем на
+          /auth/login («гармошка» при переключении страниц). У flex-контейнера
+          ширина 100% на дочернем элементе резолвится от его собственной
+          (уже точно заданной через max-w-5xl) ширины, а не от содержимого. */}
+      <div className="relative mx-auto flex w-full max-w-5xl flex-1 items-center justify-center py-6">
         <div className="grid w-full overflow-hidden rounded-3xl border border-border bg-surface shadow-2xl lg:grid-cols-2">
           <aside className="hidden flex-col justify-between gap-12 bg-linear-to-br from-accent to-accent-hover p-10 text-accent-foreground lg:flex">
             <div className="flex items-center gap-2.5">
@@ -63,8 +71,21 @@ export function AuthLayout({ children }: { children: ReactNode }) {
           </aside>
 
           {/* Заголовок живёт внутри формы: у регистрации после успеха форма
-              сменяется экраном успеха со своим собственным заголовком. */}
-          <div className="flex flex-col justify-center gap-8 p-6 sm:p-10">
+              сменяется экраном успеха со своим собственным заголовком.
+              min-height подобран по самой высокой из auth-форм (регистрация
+              с подтверждением пароля) — без него карточка входа была ниже и
+              заметно «прыгала» при переходе между /auth/login и
+              /auth/register. Только на lg: на мобильном обе страницы и так
+              занимают ширину экрана целиком, а искусственный min-height там
+              добавил бы пустое место и, на невысоких экранах, лишний скролл.
+              justify-start, а не center: формы разной высоты (у регистрации
+              на одно поле и один абзац больше), и центрирование внутри общей
+              min-height раздвигало бы им заголовок и поля на разную высоту —
+              сама карточка переставала «прыгать», но прыгали поля внутри неё.
+              При выравнивании по верху все общие поля стоят на одной высоте
+              на обеих страницах, а лишнее место у более короткой формы уходит
+              вниз, под кнопку. */}
+          <div className="flex flex-col justify-start gap-8 p-6 sm:p-10 lg:min-h-[38rem]">
             {/* Ниже lg левая колонка скрыта, и без этого блока на странице не
                 осталось бы ни логотипа, ни названия продукта. */}
             <div className="flex items-center gap-2.5 lg:hidden">
