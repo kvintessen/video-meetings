@@ -21,6 +21,7 @@ model User {
 
   organizedMeetings Meeting[]
   participations    MeetingParticipant[]
+  uploadedFiles     MeetingFile[]
 
   @@map("users")
 }
@@ -34,8 +35,32 @@ model Meeting {
   updatedAt   DateTime @updatedAt
 
   participants MeetingParticipant[]
+  files        MeetingFile[]
 
   @@map("meetings")
+}
+
+enum MeetingFileCategory {
+  RECORDING
+  ATTACHMENT
+}
+
+model MeetingFile {
+  id           String              @id @default(uuid())
+  meetingId    String
+  meeting      Meeting             @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+  uploadedById String
+  uploadedBy   User                @relation(fields: [uploadedById], references: [id])
+  category     MeetingFileCategory
+  originalName String
+  mimeType     String
+  sizeBytes    Int
+  // Внутреннее имя файла на диске (в директории MEETING_FILES_STORAGE_DIR),
+  // никогда не отдаётся наружу через API — см. apps/api/CLAUDE.md.
+  storagePath  String
+  createdAt    DateTime            @default(now())
+
+  @@map("meeting_files")
 }
 
 model MeetingParticipant {

@@ -11,7 +11,7 @@ apps/api/
 │   ├── setup-app.ts             — общая настройка (ValidationPipe, CORS) для main.ts и e2e
 │   ├── load-env.ts              — загрузка .env/.env.test для Prisma CLI и e2e
 │   ├── app.module.ts            — корневой модуль (ConfigModule, PrismaModule, UsersModule,
-│   │                              AuthModule, MeetingsModule)
+│   │                              AuthModule, MeetingsModule, FilesModule)
 │   ├── app.controller.ts        — корневой контроллер
 │   ├── app.controller.spec.ts   — unit-тест контроллера
 │   ├── app.service.ts           — корневой сервис
@@ -23,9 +23,11 @@ apps/api/
 │   │                              JwtAuthGuard, @CurrentUser)
 │   ├── meetings/                — модуль встреч по CQRS: создание встречи, данные встречи
 │   │                              с участниками, добавление участника, guard проверки участия
+│   ├── files/                   — модуль файлов встречи по CQRS: загрузка файла
+│   │                              (multipart), конфигурируемые лимиты, хранение на диске
 │   └── generated/prisma/        — сгенерированный Prisma Client (не коммитится)
 ├── prisma/
-│   ├── schema.prisma            — модели (User, Meeting, MeetingParticipant)
+│   ├── schema.prisma            — модели (User, Meeting, MeetingParticipant, MeetingFile)
 │   └── migrations/              — SQL-миграции
 ├── prisma.config.ts             — конфиг Prisma CLI (грузит окружение через load-env)
 ├── test/                        — e2e-тесты (jest-e2e.json)
@@ -33,6 +35,7 @@ apps/api/
 │   ├── app.e2e-spec.ts          — e2e корневого контроллера
 │   ├── auth.e2e-spec.ts         — e2e логина/регистрации (контракт /auth/*)
 │   ├── meetings.e2e-spec.ts     — e2e встреч и участников (контракт /meetings/*)
+│   ├── files.e2e-spec.ts        — e2e загрузки файлов (контракт /meetings/:meetingId/files)
 │   └── utils/jwt.ts             — хелпер разбора JWT для тестов
 ├── .env / .env.test / .env.example — окружение (в git только .env.test и .env.example)
 ├── nest-cli.json                — конфиг Nest CLI (sourceRoot: src)
@@ -88,8 +91,9 @@ npm run test:debug
 - Prisma CLI не читает `.env` сам — переменные грузит `prisma.config.ts` через `src/load-env.ts`: при `NODE_ENV=test` берётся `.env.test`, иначе `.env`. Тот же порядок у `ConfigModule` в `app.module.ts`.
 - `docker-compose.yml` передаёт контейнеру `api` `DATABASE_URL`/`JWT_*` от базы разработки, а dotenv и `ConfigModule` по умолчанию не перетирают уже заданные переменные. Поэтому в тестовом режиме `load-env.ts` грузит `.env.test` с `override: true` (и только его — со списком путей dotenv в режиме override отдал бы приоритет обычному `.env`) и проверяет, что база называется `*_test`. Не убирай override — без него e2e идут в базу разработки и чистят её.
 - Базы: `video_meetings` (разработка) и `video_meetings_test` (e2e-тесты, создаётся init-скриптом `docker/postgres/init`). Обе в сервисе `db` из корневого `docker-compose.yml`.
-- Доступ к данным идёт через интерфейсы-репозитории (`UsersRepository`/`USERS_REPOSITORY`, `MeetingsRepository`/`MEETINGS_REPOSITORY`), инжектируются только внутри своего модуля — обработчики команд/запросов не зависят от Prisma напрямую (детали — «Авторизация и пользователи (CQRS)», «Встречи и участники (CQRS)»).
+- Доступ к данным идёт через интерфейсы-репозитории (`UsersRepository`/`USERS_REPOSITORY`, `MeetingsRepository`/`MEETINGS_REPOSITORY`, `FilesRepository`/`FILES_REPOSITORY`), инжектируются только внутри своего модуля — обработчики команд/запросов не зависят от Prisma напрямую (детали — «Авторизация и пользователи (CQRS)», «Встречи и участники (CQRS)», «Файлы встречи (CQRS)»).
 - `Meeting`/`MeetingParticipant` ссылаются на `User` по FK (`organizerId`, `userId`) — `meeting_participants` уникален по паре `(meetingId, userId)`, удаление `Meeting` каскадно удаляет её `MeetingParticipant`.
+- `MeetingFile` ссылается на `Meeting` (`meetingId`, `onDelete: Cascade`) и `User` (`uploadedById`); `category` — enum Prisma `MeetingFileCategory` (`RECORDING` | `ATTACHMENT`). `storagePath` — внутреннее имя файла на диске (см. «Файлы встречи (CQRS)»), никогда не отдаётся через API.
 
 ### Тесты
 
@@ -97,7 +101,8 @@ npm run test:debug
 - e2e поднимают приложение через `setupApp()` (тот же `ValidationPipe`, что и в `main.ts`) и ходят в реальную тестовую базу, очищая таблицы в `beforeEach`.
 - Окружение e2e выставляет `test/setup-env.ts` (`setupFiles` в `jest-e2e.json`) — до импорта `AppModule`. Он же принудительно ставит `NODE_ENV=test`: сам jest делает это, только если переменная пустая, а из docker-compose приходит `NODE_ENV=development`.
 - В конфигах jest есть `moduleNameMapper` для `.js` → `.ts` (сгенерированный Prisma-клиент импортирует файлы с расширением `.js`), а `test:e2e` запускается с `NODE_OPTIONS=--experimental-vm-modules` — иначе падает динамический импорт wasm-компилятора Prisma.
-- `jest-e2e.json` задаёт `maxWorkers: 1`: все e2e-файлы ходят в одну и ту же тестовую базу, а таблицы связаны по FK (`meetings`/`meeting_participants` → `users`) — параллельные воркеры чистят/пишут одни и те же строки и ловят гонки (нарушение FK, неожиданно исчезнувшие записи). При добавлении нового `*.e2e-spec.ts`, если его `beforeEach` чистит таблицу, на которую есть FK из других таблиц (например `users`), чисти сначала зависимые таблицы — так же, как `meetings.e2e-spec.ts` и `auth.e2e-spec.ts` чистят `meetingParticipant`/`meeting` перед `user`.
+- `jest-e2e.json` задаёт `maxWorkers: 1`: все e2e-файлы ходят в одну и ту же тестовую базу, а таблицы связаны по FK (`meetings`/`meeting_participants`/`meeting_files` → `users`) — параллельные воркеры чистят/пишут одни и те же строки и ловят гонки (нарушение FK, неожиданно исчезнувшие записи). При добавлении нового `*.e2e-spec.ts`, если его `beforeEach` чистит таблицу, на которую есть FK из других таблиц (например `users`), чисти сначала зависимые таблицы — так же, как `meetings.e2e-spec.ts` и `auth.e2e-spec.ts` чистят `meetingParticipant`/`meeting` перед `user`, а `files.e2e-spec.ts` — `meetingFile` перед `meetingParticipant`/`meeting`.
+- `files.e2e-spec.ts` дополнительно чистит каталог `MEETING_FILES_STORAGE_DIR` целиком в `afterAll` (см. «Файлы встречи (CQRS)») — тестовый путь из `.env.test` отдельный от dev-volume, так что это не затрагивает файлы разработки.
 
 ### Авторизация и пользователи (CQRS)
 
@@ -195,7 +200,7 @@ src/meetings/
 
 Правила:
 
-- `MeetingParticipantGuard` переиспользуемый: применяется на любом маршруте с `:meetingId` в пути, где доступ должен быть ограничен участниками встречи (использован в Фазе 1 на `GET /meetings/:meetingId` и `POST /meetings/:meetingId/participants`; в следующих фазах — на маршрутах `meetings/:meetingId/files`). Всегда идёт вторым после `JwtAuthGuard` в `@UseGuards(...)`: читает `request.user`, положенный им.
+- `MeetingParticipantGuard` переиспользуемый: применяется на любом маршруте с `:meetingId` в пути, где доступ должен быть ограничен участниками встречи (использован в Фазе 1 на `GET /meetings/:meetingId` и `POST /meetings/:meetingId/participants`; в Фазе 2 — на `POST /meetings/:meetingId/files`, см. ниже). Всегда идёт вторым после `JwtAuthGuard` в `@UseGuards(...)`: читает `request.user`, положенный им. `MeetingsModule` экспортирует и `MeetingParticipantGuard`, и `MEETINGS_REPOSITORY` (нужен для конструирования guard'а вне модуля) — `FilesModule` импортирует `MeetingsModule` и переобъявляет guard в своих `providers`, тем же способом, каким `MeetingsModule` сам переобъявляет `JwtAuthGuard` из `AuthModule`.
 - Организатор встречи не выделен отдельной ролью на уровне guard'ов Фазы 1 — `Meeting.organizerId` используется для этого только в Фазе 4 (удаление файла).
 
 Контракт HTTP (все маршруты требуют `JwtAuthGuard`; `:meetingId`-маршруты — дополнительно `MeetingParticipantGuard`):
@@ -205,10 +210,57 @@ src/meetings/
 - `POST /meetings/:meetingId/participants` → тело `{ email }` (`AddParticipantDto`); `201` + обновлённый `MeetingResponse`; `403`, если вызывающий не участник; `404`, если встречи нет или пользователь с таким e-mail не найден; `409`, если этот пользователь уже участник.
 - `MeetingResponse` = `{ id, title, organizerId, createdAt, participants: { userId, email }[] }`.
 
+### Файлы встречи (CQRS)
+
+`files` — CQRS-модуль загрузки файлов встречи (Фаза 2 плана `docs/plan-meeting-file-upload-and-display.md`). В отличие от `auth`/`users`, `files` **напрямую импортирует** `MeetingsModule` (не через шину CQRS) — маршрут `meetings/:meetingId/files` неотделим от домена встреч и переиспользует его `MeetingParticipantGuard`, как описано выше.
+
+```
+src/files/
+├── files.module.ts             — CqrsModule, AuthModule, MeetingsModule, провайдер
+│                                  FILES_REPOSITORY (Prisma), FILE_STORAGE (диск) + обработчики
+├── files.controller.ts         — POST /meetings/:meetingId/files
+├── files.repository.ts         — интерфейс FilesRepository, токен FILES_REPOSITORY,
+│                                  доменные MeetingFile/MeetingFileCategory
+├── prisma-files.repository.ts
+├── meeting-files.config.ts     — MeetingFilesConfigService: каталог хранения (абсолютный
+│                                  путь, резолвится от process.cwd()), лимит размера,
+│                                  списки допустимых mime-типов по категориям; на
+│                                  OnModuleInit создаёт каталог хранения (mkdir -p)
+├── storage/
+│   ├── file-storage.ts         — интерфейс FileStorage, токен FILE_STORAGE (remove по
+│   │                              storagePath) — тонкая обёртка для unit-тестов без диска
+│   └── local-file-storage.ts   — LocalFileStorage: fs.unlink, ошибку только логирует
+├── interceptors/
+│   └── meeting-file.interceptor.ts — MeetingFileInterceptor: multer с diskStorage
+│       (сконфигурированным через MeetingFilesConfigService), проверяет query.category
+│       до записи файла на диск, переводит MulterError('LIMIT_FILE_SIZE') в 413
+├── commands/
+│   ├── upload-meeting-file.command.ts / .handler.ts — проверяет mime-тип файла
+│   │                                 против списка для category, при отклонении удаляет
+│   │                                 файл через FileStorage и бросает 400, иначе сохраняет
+│   │                                 метаданные
+│   └── index.ts                     — FILES_COMMAND_HANDLERS
+└── dto/                              — UploadMeetingFileQueryDto (category, @IsEnum),
+                                        MeetingFileResponse + toMeetingFileResponse
+                                        (storagePath никогда не попадает в ответ)
+```
+
+Правила:
+
+- Nest применяет пайпы/валидацию `@Query()` **после** `NestInterceptor.intercept()` (пайпы вызываются внутри `next.handle()`), поэтому `UploadMeetingFileQueryDto`/`class-validator` не успевает отклонить невалидную `category` до того, как файл уже дошёл до диска через встроенный `FileInterceptor`. Поэтому `MeetingFileInterceptor` — не обёртка над `FileInterceptor('file', {...})` из `@nestjs/platform-express` (его опции статичны на момент объявления декоратора, до инициализации DI, и не могут прочитать `ConfigService`), а собственный `NestInterceptor`, руками вызывающий `multer(...).single('file')` с опциями от `MeetingFilesConfigService`; он же проверяет `category` из `request.query` до вызова `multer`, чтобы не оставлять осиротевший файл на диске при невалидной категории.
+- Размер/mime-тип проверяются в двух разных местах намеренно: лимит размера (`MEETING_FILE_MAX_SIZE_BYTES`) — на уровне `multer` (`limits.fileSize`, прерывает поток раньше, чем файл полностью запишется), mime-тип — в `UploadMeetingFileHandler` (после того как файл уже на диске, так как заявленный `Content-Type` — то, что положил клиент, а не проверка содержимого).
+- `storagePath` в БД — сгенерированный `crypto.randomUUID()` (без расширения), не `originalname` — закрывает path traversal через имя файла один ходом. Абсолютный путь всегда собирается через `MeetingFilesConfigService.storageDir` + `storagePath`, никогда не хранится целиком в БД — это позволяет переносить каталог хранения, не трогая записи.
+
+Контракт HTTP (маршрут требует `JwtAuthGuard`, `MeetingParticipantGuard`):
+
+- `POST /meetings/:meetingId/files?category=RECORDING|ATTACHMENT` → `multipart/form-data`, поле `file`; `201` + `MeetingFileResponse`; `400` при отсутствии файла, невалидной `category` или неподдерживаемом для категории mime-типе; `413` при превышении `MEETING_FILE_MAX_SIZE_BYTES`; `403`, если вызывающий не участник встречи; `404`, если встречи нет.
+- `MeetingFileResponse` = `{ id, meetingId, uploadedById, category, originalName, mimeType, sizeBytes, createdAt }` (без `storagePath`).
+- Переменные окружения: `MEETING_FILES_STORAGE_DIR`, `MEETING_FILE_MAX_SIZE_BYTES`, `MEETING_FILE_ALLOWED_RECORDING_MIME_TYPES`, `MEETING_FILE_ALLOWED_ATTACHMENT_MIME_TYPES` (списки через запятую) — заданы в `.env`/`.env.example`/`.env.test` и в `docker-compose.yml` (сервис `api`). Каталог хранения в Docker — именованный volume `meeting_files`, примонтированный поверх `apps/api/storage/meeting-files` внутри бинд-маунта репозитория (см. корневой `CLAUDE.md`, раздел «Docker») — без него бинарные пользовательские файлы писались бы прямо в рабочее дерево на хосте.
+
 ## Поддержание документации в актуальном состоянии
 
 Если меняешь архитектуру `apps/api` — появляются новые модули/контроллеры/сервисы, меняется структура `src/`, набор npm-скриптов, конфигурация NestJS/eslint/jest и т.п. — обнови этот файл в том же изменении. Устаревшая документация (пути, команды, соглашения, которых уже нет в коде) не допускается — считай задачу незавершённой, пока `CLAUDE.md` не приведён в соответствие с фактическим состоянием кода. Изменения, затрагивающие весь монорепозиторий (не только `api`), отражай также в корневом `CLAUDE.md`.
 
 ## File Upload
 
-Use this research for it: @docs/reseach-meeting-file-upload.md
+План и обоснование технических решений по загрузке/хранению/отдаче файлов встречи (все фазы, не только уже реализованную Фазу 2) — @docs/plan-meeting-file-upload-and-display.md, @docs/prd-meeting-file-upload-and-display.md, @docs/reseach-meeting-file-upload.md.

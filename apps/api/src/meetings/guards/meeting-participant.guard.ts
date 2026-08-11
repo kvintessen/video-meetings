@@ -32,7 +32,10 @@ export class MeetingParticipantGuard implements CanActivate {
       throw new UnauthorizedException('Требуется access-токен');
     }
 
-    const meetingId = request.params.meetingId;
+    // Express 5 типизирует params как Record<string, string | string[]>
+    // (повторяющиеся сегменты пути технически возможны в других раутерах);
+    // для :meetingId в этом приложении это всегда одиночная строка.
+    const meetingId = request.params.meetingId as string;
 
     const meeting = await this.meetings.findById(meetingId);
 

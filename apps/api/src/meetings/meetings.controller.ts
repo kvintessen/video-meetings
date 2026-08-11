@@ -11,7 +11,9 @@ import {
 } from '@nestjs/common';
 import { CommandBus, QueryBus } from '@nestjs/cqrs';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
-import { JwtPayload } from '../auth/dto/auth-response.dto';
+// isolatedModules + emitDecoratorMetadata: тип в декорированной сигнатуре
+// нужно импортировать через `import type`
+import type { JwtPayload } from '../auth/dto/auth-response.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { AddParticipantCommand, CreateMeetingCommand } from './commands';
 import { AddParticipantDto } from './dto/add-participant.dto';
