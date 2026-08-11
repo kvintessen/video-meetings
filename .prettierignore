@@ -5,3 +5,6 @@ build
 out
 coverage
 package-lock.json
+
+# сгенерированный Prisma-клиент
+apps/api/src/generated

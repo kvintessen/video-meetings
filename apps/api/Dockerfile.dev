@@ -1,18 +1,22 @@
-FROM node:20-alpine
+# Node 24: этого требует Prisma 7 (engines ^20.19 || ^22.12 || >=24.0).
+# Debian slim вместо alpine — нативному schema-engine Prisma нужен openssl,
+# на musl он собирается отдельной сборкой и регулярно ломается.
+FROM node:24-slim
+
+RUN apt-get update \
+  && apt-get install -y --no-install-recommends openssl ca-certificates \
+  && rm -rf /var/lib/apt/lists/*
+
+# Dev-образ содержит только окружение: исходники и node_modules приезжают
+# bind-mount'ом репозитория (см. docker-compose.yml), поэтому COPY/npm install
+# здесь были бы всё равно перекрыты монтированием.
+#
+# HOME для контейнерного пользователя: uid берётся с хоста и заранее неизвестен,
+# поэтому каталог открыт на запись всем. На него в compose монтируется
+# именованный том (права наследуются отсюда при первом создании).
+RUN mkdir -p /home/app/.npm-cache && chmod -R 777 /home/app
 
 WORKDIR /app
-
-# Copy workspace manifests first so `npm install` is cached
-# as long as dependencies don't change.
-COPY package.json package-lock.json ./
-COPY apps/web/package.json apps/web/package.json
-COPY apps/api/package.json apps/api/package.json
-
-RUN npm install
-
-# Actual source is bind-mounted over this in docker-compose for hot reload;
-# this COPY only matters when building the image standalone.
-COPY . .
 
 EXPOSE 3000
 

@@ -1,40 +1,97 @@
+# Общие для web/api/deps настройки: один и тот же bind-mount репозитория,
+# один и тот же непривилегированный пользователь, один кеш npm.
+x-node-common: &node-common
+  # Контейнер пишет в примонтированный репозиторий (node_modules, dist, .next,
+  # src/generated, миграции Prisma) — файлы должны принадлежать хостовому
+  # пользователю, иначе IDE не сможет их править. По умолчанию 1000:1000;
+  # если твои uid/gid другие — экспортируй DOCKER_UID/DOCKER_GID перед up.
+  user: '${DOCKER_UID:-1000}:${DOCKER_GID:-1000}'
+  working_dir: /app
+  volumes:
+    # Весь репозиторий целиком, включая node_modules: IDEA индексирует
+    # зависимости на хосте, а установленные в контейнере пакеты сразу
+    # появляются в проекте.
+    - .:/app
+    # HOME для непривилегированного пользователя (в образе создан с chmod 777,
+    # поэтому работает при любом uid) + общий кеш npm между сервисами.
+    - node_home:/home/app
+  environment:
+    - HOME=/home/app
+    - NPM_CONFIG_CACHE=/home/app/.npm-cache
+
 services:
+  # Одноразовый сервис: единственное место, где ставятся зависимости.
+  # node_modules теперь общие (лежат на хосте), поэтому web и api не должны
+  # запускать npm install параллельно — они просто ждут завершения deps.
+  deps:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile.dev
+    <<: *node-common
+    command: npm install
+
   web:
     build:
       context: .
       dockerfile: apps/web/Dockerfile.dev
+    <<: *node-common
+    depends_on:
+      deps:
+        condition: service_completed_successfully
     ports:
-      - "3000:3000"
+      - '3000:3000'
     environment:
+      - HOME=/home/app
+      - NPM_CONFIG_CACHE=/home/app/.npm-cache
       - NODE_ENV=development
-      - WATCHPACK_POLLING=true
-    volumes:
-      - ./apps/web:/app/apps/web
-      - ./package.json:/app/package.json
-      - ./package-lock.json:/app/package-lock.json
-      - web_node_modules:/app/node_modules
-      - web_app_node_modules:/app/apps/web/node_modules
+      # На Linux bind-mount отдаёт inotify-события напрямую, опрос не нужен.
+      # На macOS/Windows может понадобиться WATCHPACK_POLLING=true.
     command: npm run dev --workspace=web -- -p 3000 -H 0.0.0.0
+
+  db:
+    image: postgres:17-alpine
+    ports:
+      - '5432:5432'
+    environment:
+      - POSTGRES_USER=postgres
+      - POSTGRES_PASSWORD=postgres
+      - POSTGRES_DB=video_meetings
+    volumes:
+      - db_data:/var/lib/postgresql/data
+      # создаёт отдельную базу video_meetings_test для e2e-тестов
+      - ./docker/postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U postgres -d video_meetings']
+      interval: 5s
+      timeout: 5s
+      retries: 10
 
   api:
     build:
       context: .
       dockerfile: apps/api/Dockerfile.dev
+    <<: *node-common
+    depends_on:
+      deps:
+        condition: service_completed_successfully
+      db:
+        condition: service_healthy
     ports:
-      - "3001:3000"
+      - '3001:3000'
     environment:
+      - HOME=/home/app
+      - NPM_CONFIG_CACHE=/home/app/.npm-cache
       - NODE_ENV=development
       - PORT=3000
-    volumes:
-      - ./apps/api:/app/apps/api
-      - ./package.json:/app/package.json
-      - ./package-lock.json:/app/package-lock.json
-      - api_node_modules:/app/node_modules
-      - api_app_node_modules:/app/apps/api/node_modules
-    command: npm run start:dev --workspace=api
+      - DATABASE_URL=postgresql://postgres:postgres@db:5432/video_meetings?schema=public
+      - JWT_SECRET=dev-secret-change-me
+      - JWT_EXPIRES_IN=1h
+    # Prisma Client не хранится в git, миграции применяем до старта приложения.
+    command: >
+      sh -c "npm run prisma:generate --workspace=api &&
+             npm run prisma:migrate:deploy --workspace=api &&
+             npm run start:dev --workspace=api"
 
 volumes:
-  web_node_modules:
-  web_app_node_modules:
-  api_node_modules:
-  api_app_node_modules:
+  node_home:
+  db_data:

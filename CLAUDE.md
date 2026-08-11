@@ -18,11 +18,54 @@
 ├── apps/
 │   ├── web/   — Next.js фронтенд
 │   └── api/   — NestJS бэкенд
-├── docker-compose.yml — dev-окружение для web и api
+├── docker/
+│   └── postgres/init/  — init-скрипты Postgres (создание тестовой базы)
+├── docker-compose.yml — dev-окружение для web, api и db
 └── package.json        — корневой workspaces-манифест со скриптами-обёртками
 ```
 
-## Команды (из корня репозитория)
+## Node.js — только в Docker
+
+**Локальный Node.js/npm не используется. Никогда.** Любая команда, которой нужен Node — `npm`, `npx`, `node`, `nest`, `jest`, `eslint`, `prettier`, `prisma`, — выполняется внутри контейнера соответствующего сервиса.
+
+Причина: версия Node, нативные бинарники (schema-engine Prisma) и содержимое `node_modules` должны быть одинаковыми у всех и совпадать с тем, что поедет в прод. Локальный Node на хосте — источник расхождений (другой мажор, другая libc, свой `node_modules`).
+
+```bash
+docker compose up -d              # поднять web, api и db
+docker compose up -d db api       # только бэкенд с базой
+
+# выполнить команду в уже запущенном сервисе
+docker compose exec api npm run test:api
+docker compose exec web npm run lint:web
+
+# разовый запуск, если сервис не поднят (контейнер удалится после выхода)
+docker compose run --rm api npm run build:api
+```
+
+Правила:
+
+- Не запускай `npm install` на хосте. Зависимости общие для монорепозитория и ставятся из корня **внутри контейнера**: `docker compose exec api npm install` (в `apps/*` — никогда, там нет своих `node_modules`).
+- Установленные пакеты сразу видны на хосте — `node_modules` лежат в репозитории, а не в томе (см. «node_modules и IDE»), так что после установки IDE подхватит их без перезапуска.
+- `npm install` при старте выполняет отдельный одноразовый сервис `deps`; `web` и `api` ждут его завершения. После правки `package.json` достаточно `docker compose up -d` — deps переустановит зависимости.
+- Если `node_modules` разъехались с `package.json` — `rm -rf node_modules apps/*/node_modules` и `docker compose up -d`.
+- В командах ниже подразумевается префикс `docker compose exec <сервис>`; голый `npm ...` в документации — это то, что выполняется **внутри** контейнера.
+
+### node_modules и IDE
+
+Репозиторий монтируется в контейнер целиком (`.:/app`) вместе с `node_modules` — отдельных томов под зависимости нет. Так IDE (IDEA/WebStorm) индексирует те же самые пакеты, с которыми работает контейнер, и видит сгенерированный код (`apps/api/src/generated/prisma`) и новые пакеты сразу после установки.
+
+Чтобы созданные контейнером файлы принадлежали хостовому пользователю (иначе IDE не сможет их править), сервисы запускаются от `${DOCKER_UID:-1000}:${DOCKER_GID:-1000}`. Если твои `id -u`/`id -g` не 1000 — экспортируй `DOCKER_UID`/`DOCKER_GID` (или пропиши их в корневом `.env`) перед `docker compose up`.
+
+Если в дереве остались файлы, созданные от root (артефакты старой конфигурации), их владельца можно починить, не трогая хостовой Node:
+
+```bash
+docker run --rm -v "$PWD:/app" -w /app node:24-slim \
+  find . -user 0 -exec chown "$(id -u):$(id -g)" {} +
+```
+
+Следствие: `node_modules` собраны под Linux-контейнер. Запускать их хостовым Node всё равно нельзя (см. выше) — IDE использует их только для подсветки и переходов по коду.
+
+## Команды (из корня репозитория, внутри контейнера)
 
 Все команды запускаются через npm workspaces из корня, обёртки уже настроены в корневом `package.json`:
 
@@ -42,24 +85,36 @@ npm run format          # форматирование обоих приложе
 npm run format:web
 npm run format:api
 
-npm run test           # тесты (сейчас только api)
+npm run test           # unit-тесты (сейчас только api)
 npm run test:api
+
+npm run test:e2e       # e2e-тесты (сейчас только api)
+npm run test:e2e:api
 ```
 
-Не запускай `npm install` внутри `apps/*` — зависимости общие, ставятся из корня (`npm install` в корне репозитория).
+Полностью, с префиксом, это выглядит так: `docker compose exec api npm run test:e2e:api`.
 
 ## Docker
 
-`docker-compose.yml` поднимает оба сервиса для локальной разработки:
+`docker-compose.yml` поднимает сервисы для локальной разработки:
 
+- `deps` → одноразовый сервис: единственное место, где выполняется `npm install`. `web` и `api` стартуют только после его успешного завершения (`service_completed_successfully`), поэтому параллельных установок в общий `node_modules` не бывает.
 - `web` → порт `3000`
-- `api` → порт `3001` (внутри контейнера слушает `3000`)
+- `api` → порт `3001` (внутри контейнера слушает `3000`), стартует после healthcheck `db`
+- `db` → Postgres 17, порт `5432`
 
-Каждый сервис использует свой `Dockerfile.dev` (`apps/web/Dockerfile.dev`, `apps/api/Dockerfile.dev`) и монтирует исходники + общий `package.json`/`package-lock.json` из корня.
+`web`, `api` и `deps` монтируют репозиторий целиком (`.:/app`) и запускаются от хостового uid/gid — подробности и мотивация в разделе «node_modules и IDE». Общие для них настройки вынесены в YAML-якорь `x-node-common`.
+
+`web` и `api` используют свой `Dockerfile.dev` (`apps/web/Dockerfile.dev`, `apps/api/Dockerfile.dev`); `deps` переиспользует образ `api`. Базовый образ — `node:24-slim`: Prisma 7 требует Node `^20.19 || ^22.12 || >=24.0`, а её нативному schema-engine нужен `openssl` (на musl/alpine он ставится отдельной сборкой и ломается). Версия Node в обоих образах одна и та же. Dev-образы содержат только окружение (без `COPY` исходников и `npm install`) — всё остальное приезжает bind-mount'ом. `HOME` контейнеров — `/home/app` (именованный том `node_home`), там же общий кеш npm.
+
+`command` у `api` перед стартом делает `prisma generate` (клиент не хранится в git) и `prisma migrate deploy`.
+
+`db` создаёт базу `video_meetings` и, через init-скрипты из `docker/postgres/init`, отдельную `video_meetings_test` для e2e-тестов. Данные лежат в volume `db_data`. Строки подключения — в `apps/api/.env` и `apps/api/.env.test`, хост базы там `db` (имя сервиса), потому что команды выполняются внутри контейнера.
 
 ## Общие соглашения
 
 - Язык: TypeScript везде.
+- Всё, что требует Node.js, запускается только в Docker — см. раздел «Node.js — только в Docker».
 - Форматирование: Prettier (корневой `.prettierrc` + локальные `.prettierrc`/настройки в `apps/api`).
 - Перед коммитом — прогонять `lint` и `format` для изменённого приложения.
 - Не смешивай логику web и api — общего кода/пакета между ними пока нет, изменения делай точечно в соответствующем `apps/*`.

@@ -1,18 +1,11 @@
-FROM node:20-alpine
+# Одна версия Node на весь монорепозиторий — см. apps/api/Dockerfile.dev.
+FROM node:24-slim
+
+# Исходники и node_modules приезжают bind-mount'ом репозитория, зависимости
+# ставит сервис deps — см. комментарии в apps/api/Dockerfile.dev.
+RUN mkdir -p /home/app/.npm-cache && chmod -R 777 /home/app
 
 WORKDIR /app
-
-# Copy workspace manifests first so `npm install` is cached
-# as long as dependencies don't change.
-COPY package.json package-lock.json ./
-COPY apps/web/package.json apps/web/package.json
-COPY apps/api/package.json apps/api/package.json
-
-RUN npm install
-
-# Actual source is bind-mounted over this in docker-compose for hot reload;
-# this COPY only matters when building the image standalone.
-COPY . .
 
 EXPOSE 3000
 

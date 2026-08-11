@@ -18,7 +18,9 @@
     "format:api": "npm run format --workspace=api --if-present",
     "format": "npm run format:web && npm run format:api",
     "test:api": "npm run test --workspace=api",
-    "test": "npm run test:api"
+    "test": "npm run test:api",
+    "test:e2e:api": "npm run test:e2e --workspace=api",
+    "test:e2e": "npm run test:e2e:api"
   },
   "engines": {
     "node": ">=20"
