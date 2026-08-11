@@ -17,6 +17,7 @@ const LOGIN_URL = '/auth/login';
 const credentials = {
   email: 'user@example.com',
   password: 'correct-password',
+  confirmPassword: 'correct-password',
 };
 
 describe('Auth (e2e)', () => {
@@ -117,6 +118,7 @@ describe('Auth (e2e)', () => {
       const second = await register({
         email: 'another@example.com',
         password: credentials.password,
+        confirmPassword: credentials.password,
       }).expect(201);
 
       expect(decodeJwt(accessTokenOf(first)).payload.sub).not.toBe(
@@ -131,6 +133,7 @@ describe('Auth (e2e)', () => {
       const response = await register({
         email: credentials.email,
         password: 'another-password',
+        confirmPassword: 'another-password',
       }).expect(409);
 
       expect(response.body).not.toHaveProperty('accessToken');
@@ -146,18 +149,55 @@ describe('Auth (e2e)', () => {
       await register({
         email: `  ${credentials.email.toUpperCase()}  `,
         password: credentials.password,
+        confirmPassword: credentials.password,
       }).expect(409);
     });
 
     it.each([
-      ['e-mail без @', { email: 'not-an-email', password: 'correct-password' }],
-      ['пустой e-mail', { email: '', password: 'correct-password' }],
-      ['отсутствующий e-mail', { password: 'correct-password' }],
+      [
+        'e-mail без @',
+        {
+          email: 'not-an-email',
+          password: 'correct-password',
+          confirmPassword: 'correct-password',
+        },
+      ],
+      [
+        'пустой e-mail',
+        {
+          email: '',
+          password: 'correct-password',
+          confirmPassword: 'correct-password',
+        },
+      ],
+      [
+        'отсутствующий e-mail',
+        { password: 'correct-password', confirmPassword: 'correct-password' },
+      ],
       [
         'слишком короткий пароль',
-        { email: 'a@example.com', password: 'short' },
+        {
+          email: 'a@example.com',
+          password: 'short',
+          confirmPassword: 'short',
+        },
       ],
-      ['отсутствующий пароль', { email: 'a@example.com' }],
+      [
+        'отсутствующий пароль',
+        { email: 'a@example.com', confirmPassword: 'correct-password' },
+      ],
+      [
+        'подтверждение пароля не совпадает с паролем',
+        {
+          email: 'a@example.com',
+          password: 'correct-password',
+          confirmPassword: 'another-password',
+        },
+      ],
+      [
+        'отсутствующее подтверждение пароля',
+        { email: 'a@example.com', password: 'correct-password' },
+      ],
       ['пустое тело', {}],
     ])('возвращает 400 при невалидном теле: %s', async (_case, body) => {
       const response = await register(body).expect(400);
@@ -166,7 +206,21 @@ describe('Auth (e2e)', () => {
     });
 
     it('не создаёт пользователя при невалидном теле', async () => {
-      await register({ email: 'a@example.com', password: 'short' }).expect(400);
+      await register({
+        email: 'a@example.com',
+        password: 'short',
+        confirmPassword: 'short',
+      }).expect(400);
+
+      await expect(users.findByEmail('a@example.com')).resolves.toBeNull();
+    });
+
+    it('не создаёт пользователя, если подтверждение пароля не совпадает', async () => {
+      await register({
+        email: 'a@example.com',
+        password: 'correct-password',
+        confirmPassword: 'another-password',
+      }).expect(400);
 
       await expect(users.findByEmail('a@example.com')).resolves.toBeNull();
     });

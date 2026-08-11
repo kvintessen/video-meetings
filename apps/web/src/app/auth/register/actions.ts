@@ -6,6 +6,7 @@ import {
   normalizeEmail,
   validateEmail,
   validatePassword,
+  validatePasswordConfirmation,
 } from '@/lib/auth-credentials';
 
 /** `ConflictException` бэкенда при повторной регистрации того же e-mail. */
@@ -25,6 +26,7 @@ export interface RegisterState {
   fieldErrors?: {
     email?: string;
     password?: string;
+    confirmPassword?: string;
   };
   /** Введённый e-mail: подставляем обратно в форму и в сообщение об успехе. */
   email?: string;
@@ -36,17 +38,23 @@ export async function registerAction(
 ): Promise<RegisterState> {
   const email = normalizeEmail(String(formData.get('email') ?? ''));
   const password = String(formData.get('password') ?? '');
+  const confirmPassword = String(formData.get('confirmPassword') ?? '');
 
   const emailError = validateEmail(email);
   const passwordError = validatePassword(password);
+  const confirmPasswordError = validatePasswordConfirmation(
+    password,
+    confirmPassword,
+  );
 
-  if (emailError || passwordError) {
+  if (emailError || passwordError || confirmPasswordError) {
     return {
       status: 'error',
       email,
       fieldErrors: {
         email: emailError ?? undefined,
         password: passwordError ?? undefined,
+        confirmPassword: confirmPasswordError ?? undefined,
       },
     };
   }
@@ -54,6 +62,7 @@ export async function registerAction(
   const result = await apiPost<AuthResponse>('/auth/register', {
     email,
     password,
+    confirmPassword,
   });
 
   // Занятый e-mail (409) — проблема конкретного поля, а не всей формы: ошибка

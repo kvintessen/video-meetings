@@ -119,7 +119,11 @@ src/auth/                     — генерация/проверка токен
 │   ├── register-user.command.ts / .handler.ts
 │   ├── login-user.command.ts   / .handler.ts
 │   └── index.ts               — AUTH_COMMAND_HANDLERS
-└── dto/                       — AuthCredentialsDto, AuthResponse/JwtPayload
+└── dto/                       — AuthCredentialsDto (email + password, логин),
+                                  RegisterCredentialsDto (расширяет её полем
+                                  confirmPassword, сверяется с password через
+                                  кастомный декоратор matches-field.decorator.ts),
+                                  AuthResponse/JwtPayload
 ```
 
 Правила:
@@ -132,7 +136,7 @@ src/auth/                     — генерация/проверка токен
 
 Контракт HTTP:
 
-- `POST /auth/register` → `201` + `{ accessToken }`, создаёт пользователя; `409`, если e-mail занят.
+- `POST /auth/register` → тело `{ email, password, confirmPassword }` (`RegisterCredentialsDto`, `confirmPassword` должен совпадать с `password` — иначе `400`); `201` + `{ accessToken }`, создаёт пользователя; `409`, если e-mail занят.
 - `POST /auth/login` → `200` + `{ accessToken }`, только ищет пользователя; `401` с одинаковым ответом и на неверный пароль, и на неизвестный e-mail.
 - Токен — JWT (HS256), payload `{ sub: id пользователя, email }`, секрет и TTL из `JWT_SECRET`/`JWT_EXPIRES_IN`.
 - E-mail нормализуется в DTO (trim + lowercase), пароль хранится хэшем bcrypt.
