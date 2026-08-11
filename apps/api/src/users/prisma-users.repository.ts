@@ -1,17 +1,7 @@
 import { ConflictException, Injectable } from '@nestjs/common';
+import { isUniqueConstraintViolation } from '../prisma/prisma-errors';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateUserData, User, UsersRepository } from './users.repository';
-
-const UNIQUE_CONSTRAINT_VIOLATION = 'P2002';
-
-function isUniqueConstraintViolation(error: unknown): boolean {
-  return (
-    typeof error === 'object' &&
-    error !== null &&
-    'code' in error &&
-    (error as { code?: unknown }).code === UNIQUE_CONSTRAINT_VIOLATION
-  );
-}
 
 @Injectable()
 export class PrismaUsersRepository implements UsersRepository {

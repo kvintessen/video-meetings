@@ -1,22 +1,12 @@
 import { ConflictException, Injectable } from '@nestjs/common';
 import { Prisma } from '../generated/prisma/client';
+import { isUniqueConstraintViolation } from '../prisma/prisma-errors';
 import { PrismaService } from '../prisma/prisma.service';
 import {
   CreateMeetingData,
   Meeting,
   MeetingsRepository,
 } from './meetings.repository';
-
-const UNIQUE_CONSTRAINT_VIOLATION = 'P2002';
-
-function isUniqueConstraintViolation(error: unknown): boolean {
-  return (
-    typeof error === 'object' &&
-    error !== null &&
-    'code' in error &&
-    (error as { code?: unknown }).code === UNIQUE_CONSTRAINT_VIOLATION
-  );
-}
 
 const MEETING_INCLUDE = {
   participants: { include: { user: true } },
@@ -68,9 +58,16 @@ export class PrismaMeetingsRepository implements MeetingsRepository {
 
   async addParticipant(meetingId: string, userId: string): Promise<Meeting> {
     try {
-      await this.prisma.meetingParticipant.create({
-        data: { meetingId, userId },
+      // Один запрос вместо create() + отдельного findUnique(): вложенный
+      // create участника и выборка обновлённой встречи с include идут
+      // в одной round-trip'е к базе.
+      const meeting = await this.prisma.meeting.update({
+        where: { id: meetingId },
+        data: { participants: { create: { userId } } },
+        include: MEETING_INCLUDE,
       });
+
+      return toDomain(meeting);
     } catch (error) {
       // Гонка между проверкой участия и вставкой: последнее слово
       // за уникальным индексом [meetingId, userId] в базе.
@@ -80,12 +77,5 @@ export class PrismaMeetingsRepository implements MeetingsRepository {
 
       throw error;
     }
-
-    const meeting = await this.prisma.meeting.findUniqueOrThrow({
-      where: { id: meetingId },
-      include: MEETING_INCLUDE,
-    });
-
-    return toDomain(meeting);
   }
 }
