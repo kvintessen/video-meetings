@@ -5,6 +5,7 @@ import { JwtModule, JwtModuleOptions, JwtSignOptions } from '@nestjs/jwt';
 import { AccessTokenService } from './access-token.service';
 import { AuthController } from './auth.controller';
 import { AUTH_COMMAND_HANDLERS } from './commands';
+import { JwtAuthGuard } from './guards/jwt-auth.guard';
 
 @Module({
   imports: [
@@ -27,6 +28,9 @@ import { AUTH_COMMAND_HANDLERS } from './commands';
     }),
   ],
   controllers: [AuthController],
-  providers: [AccessTokenService, ...AUTH_COMMAND_HANDLERS],
+  providers: [AccessTokenService, JwtAuthGuard, ...AUTH_COMMAND_HANDLERS],
+  // JwtModule — чтобы JwtService был виден другим модулям, реэкспортирующим
+  // JwtAuthGuard в своих providers (см. MeetingsModule).
+  exports: [JwtAuthGuard, JwtModule],
 })
 export class AuthModule {}

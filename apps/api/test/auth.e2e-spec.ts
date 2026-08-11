@@ -40,8 +40,12 @@ describe('Auth (e2e)', () => {
   });
 
   // Тесты работают с реальной базой (.env.test), поэтому каждый кейс
-  // стартует с пустой таблицей пользователей.
+  // стартует с пустой таблицей пользователей. meetings/meeting_participants
+  // ссылаются на users по FK — чистим их первыми, иначе delete пользователей
+  // упадёт, если meetings.e2e-spec.ts оставил встречи с этими организаторами.
   beforeEach(async () => {
+    await prisma.meetingParticipant.deleteMany();
+    await prisma.meeting.deleteMany();
     await prisma.user.deleteMany();
   });
 
