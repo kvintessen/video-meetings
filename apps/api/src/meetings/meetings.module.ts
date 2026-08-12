@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { CqrsModule } from '@nestjs/cqrs';
 import { AuthModule } from '../auth/auth.module';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { UploadTokenService } from '../auth/upload-token.service';
 import { MEETINGS_COMMAND_HANDLERS } from './commands';
 import { MeetingOrganizerGuard } from './guards/meeting-organizer.guard';
 import { MeetingParticipantGuard } from './guards/meeting-participant.guard';
@@ -22,10 +23,11 @@ import { MEETINGS_QUERY_HANDLERS } from './queries';
       provide: MEETINGS_REPOSITORY,
       useClass: PrismaMeetingsRepository,
     },
-    // Переобъявлен как провайдер этого модуля: класс виден через export из
-    // AuthModule, но для конструирования (JwtService) нужен доступ к
+    // Переобъявлены как провайдеры этого модуля: классы видны через export
+    // из AuthModule, но для конструирования (JwtService) нужен доступ к
     // импортированному в этом модуле JwtModule (реэкспортирован AuthModule).
     JwtAuthGuard,
+    UploadTokenService,
     MeetingParticipantGuard,
     MeetingOrganizerGuard,
     ...MEETINGS_COMMAND_HANDLERS,

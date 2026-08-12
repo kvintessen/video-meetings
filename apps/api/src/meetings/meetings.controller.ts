@@ -14,7 +14,9 @@ import { CurrentUser } from '../auth/decorators/current-user.decorator';
 // isolatedModules + emitDecoratorMetadata: тип в декорированной сигнатуре
 // нужно импортировать через `import type`
 import type { JwtPayload } from '../auth/dto/auth-response.dto';
+import type { UploadTokenResponse } from '../auth/dto/upload-token.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { UploadTokenService } from '../auth/upload-token.service';
 import { AddParticipantCommand, CreateMeetingCommand } from './commands';
 import { AddParticipantDto } from './dto/add-participant.dto';
 import { CreateMeetingDto } from './dto/create-meeting.dto';
@@ -27,6 +29,7 @@ export class MeetingsController {
   constructor(
     private readonly commands: CommandBus,
     private readonly queries: QueryBus,
+    private readonly uploadTokens: UploadTokenService,
   ) {}
 
   @Post()
@@ -70,5 +73,15 @@ export class MeetingsController {
     );
 
     return toMeetingResponse(meeting);
+  }
+
+  @Post(':meetingId/upload-token')
+  @HttpCode(HttpStatus.CREATED)
+  @UseGuards(JwtAuthGuard, MeetingParticipantGuard)
+  async issueUploadToken(
+    @CurrentUser() user: JwtPayload,
+    @Param('meetingId') meetingId: string,
+  ): Promise<UploadTokenResponse> {
+    return this.uploadTokens.issue(user.sub, meetingId);
   }
 }

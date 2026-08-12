@@ -29,7 +29,7 @@ NestJS бэкенд (TypeScript, Prisma 7, PostgreSQL). Общее — в кор
 
 Токен — JWT HS256, payload `{ sub, email }`. E-mail нормализуется в DTO (trim + lowercase), пароль — bcrypt. `POST /auth/login` отвечает одинаковым `401` и на неверный пароль, и на неизвестный e-mail — не расщепляй эти случаи.
 
-`auth/upload-token.service.ts` выдаёт отдельный короткоживущий scoped-токен для прямой загрузки файла из браузера. **Он ещё не подключён**: наружу не выдавать, пока нет guard'а, проверяющего `scope`/`meetingId`, — подписан он тем же секретом, и `JwtAuthGuard` пропустил бы его как обычный access-токен. Контекст — `docs/*-scoped-file-upload-token.md`.
+`auth/upload-token.service.ts` выдаёт отдельный короткоживущий scoped-токен для прямой загрузки файла из браузера — `POST /meetings/:meetingId/upload-token` (за `JwtAuthGuard` + `MeetingParticipantGuard`) отдаёт его текущему участнику встречи. **Токен пока не ограничен в применении**: подписан он тем же секретом, что и access-токен, `JwtAuthGuard` не проверяет claim `scope` и пропустит upload-токен как обычный access-токен на любом другом маршруте — guard, отклоняющий его вне `POST .../files`, ещё не добавлен (следующая фаза). Контекст — `docs/*-scoped-file-upload-token.md`.
 
 ## Тесты
 
