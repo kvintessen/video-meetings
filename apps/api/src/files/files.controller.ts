@@ -1,7 +1,10 @@
 import {
   BadRequestException,
   Controller,
+  Delete,
   Get,
+  HttpCode,
+  HttpStatus,
   Param,
   Post,
   Query,
@@ -18,8 +21,9 @@ import { CurrentUser } from '../auth/decorators/current-user.decorator';
 // нужно импортировать через `import type`
 import type { JwtPayload } from '../auth/dto/auth-response.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { MeetingOrganizerGuard } from '../meetings/guards/meeting-organizer.guard';
 import { MeetingParticipantGuard } from '../meetings/guards/meeting-participant.guard';
-import { UploadMeetingFileCommand } from './commands';
+import { DeleteMeetingFileCommand, UploadMeetingFileCommand } from './commands';
 import {
   MeetingFileResponse,
   toMeetingFileResponse,
@@ -118,5 +122,17 @@ export class FilesController {
     );
 
     return toMeetingFileResponse(meetingFile);
+  }
+
+  @Delete(':fileId')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @UseGuards(JwtAuthGuard, MeetingOrganizerGuard)
+  async remove(
+    @Param('meetingId') meetingId: string,
+    @Param('fileId') fileId: string,
+  ): Promise<void> {
+    await this.commands.execute(
+      new DeleteMeetingFileCommand(meetingId, fileId),
+    );
   }
 }

@@ -44,6 +44,7 @@ export interface FilesRepository {
   ): Promise<MeetingFile | null>;
   /** Отсортировано по дате загрузки (createdAt) по возрастанию. */
   findByMeetingId(meetingId: string): Promise<MeetingFile[]>;
+  delete(id: string): Promise<void>;
 }
 
 export const FILES_REPOSITORY = Symbol('FILES_REPOSITORY');
