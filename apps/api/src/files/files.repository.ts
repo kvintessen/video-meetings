@@ -32,6 +32,9 @@ export interface CreateMeetingFileData {
  */
 export interface FilesRepository {
   create(data: CreateMeetingFileData): Promise<MeetingFile>;
+  findById(id: string): Promise<MeetingFile | null>;
+  /** Отсортировано по дате загрузки (createdAt) по возрастанию. */
+  findByMeetingId(meetingId: string): Promise<MeetingFile[]>;
 }
 
 export const FILES_REPOSITORY = Symbol('FILES_REPOSITORY');
