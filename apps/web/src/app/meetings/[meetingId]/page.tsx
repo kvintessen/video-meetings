@@ -4,14 +4,18 @@ import { redirect } from 'next/navigation';
 import { ArrowLeftIcon, VideoIcon } from '@/app/icons';
 import { ThemeSwitch } from '@/app/theme-switch';
 import { getAccessToken, getSession } from '@/lib/access-token';
+import { formatDate } from '@/lib/format';
+import {
+  HTTP_STATUS_FORBIDDEN,
+  HTTP_STATUS_NOT_FOUND,
+  HTTP_STATUS_UNAUTHORIZED,
+} from '@/lib/http-status';
 import { getMeeting, getMeetingFiles } from '@/lib/meeting-detail';
 import { MeetingFileList } from './meeting-file-list';
 
 export const metadata: Metadata = {
   title: 'Встреча — Video Meetings',
 };
-
-const HTTP_STATUS_UNAUTHORIZED = 401;
 
 interface MeetingPageProps {
   params: Promise<{ meetingId: string }>;
@@ -25,7 +29,14 @@ export default async function MeetingPage({ params }: MeetingPageProps) {
     redirect('/auth/login');
   }
 
-  const meetingResult = await getMeeting(meetingId, accessToken);
+  // Оба запроса независимы (общий только meetingId) и защищены одним и тем
+  // же guard'ом на бэкенде — гоняем их параллельно, а не дожидаемся meeting
+  // перед files: успешный путь (частый) не платит суммой двух round-trip'ов,
+  // а цена на неуспешном (редком) — один лишний запрос.
+  const [meetingResult, filesResult] = await Promise.all([
+    getMeeting(meetingId, accessToken),
+    getMeetingFiles(meetingId, accessToken),
+  ]);
 
   if (!meetingResult.ok) {
     if (meetingResult.status === HTTP_STATUS_UNAUTHORIZED) {
@@ -39,8 +50,6 @@ export default async function MeetingPage({ params }: MeetingPageProps) {
       />
     );
   }
-
-  const filesResult = await getMeetingFiles(meetingId, accessToken);
 
   if (!filesResult.ok) {
     if (filesResult.status === HTTP_STATUS_UNAUTHORIZED) {
@@ -121,9 +130,6 @@ function MeetingErrorState({
   );
 }
 
-const HTTP_STATUS_FORBIDDEN = 403;
-const HTTP_STATUS_NOT_FOUND = 404;
-
 function getErrorCopy(
   status: number,
   message: string,
@@ -143,12 +149,4 @@ function getErrorCopy(
   }
 
   return { title: 'Не удалось загрузить встречу', description: message };
-}
-
-function formatDate(iso: string): string {
-  return new Intl.DateTimeFormat('ru', {
-    day: 'numeric',
-    month: 'long',
-    year: 'numeric',
-  }).format(new Date(iso));
 }

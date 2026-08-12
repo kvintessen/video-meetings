@@ -6,6 +6,8 @@
  * недоступно, а CORS на бэкенде не включён.
  */
 
+import { HTTP_STATUS_NO_CONTENT } from './http-status';
+
 const API_URL = process.env.API_URL ?? 'http://api:3000';
 
 /** Тело ошибки NestJS: и `HttpException`, и `ValidationPipe` (там массив). */
@@ -79,8 +81,6 @@ async function request<T>({
 
   return { ok: true, data: (await response.json()) as T };
 }
-
-const HTTP_STATUS_NO_CONTENT = 204;
 
 export function apiPost<T>(path: string, body: unknown): Promise<ApiResult<T>> {
   return request<T>({ method: 'POST', path, body });

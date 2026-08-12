@@ -1,6 +1,7 @@
 import { Card, Chip, Separator } from '@heroui/react';
 import { Fragment } from 'react';
 import { DownloadIcon, FileIcon, VideoIcon } from '@/app/icons';
+import { formatDate } from '@/lib/format';
 import type { MeetingFile, MeetingParticipant } from '@/lib/meeting-detail';
 import { DeleteFileButton } from './delete-file-button';
 
@@ -136,12 +137,4 @@ function formatFileSize(bytes: number): string {
   }
 
   return `${value.toFixed(value < 10 ? 1 : 0)} ${units[unitIndex]}`;
-}
-
-function formatDate(iso: string): string {
-  return new Intl.DateTimeFormat('ru', {
-    day: 'numeric',
-    month: 'long',
-    year: 'numeric',
-  }).format(new Date(iso));
 }
