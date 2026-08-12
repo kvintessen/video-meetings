@@ -98,7 +98,7 @@ interface UploadMeetingFileOptions {
   meetingId: string;
   category: MeetingFileCategory;
   file: File;
-  accessToken: string;
+  uploadToken: string;
   onProgress: (percent: number) => void;
   signal?: AbortSignal;
 }
@@ -113,7 +113,7 @@ export function uploadMeetingFile({
   meetingId,
   category,
   file,
-  accessToken,
+  uploadToken,
   onProgress,
   signal,
 }: UploadMeetingFileOptions): Promise<UploadMeetingFileResult> {
@@ -126,7 +126,7 @@ export function uploadMeetingFile({
       'POST',
       `${API_URL}/meetings/${meetingId}/files?category=${category}`,
     );
-    xhr.setRequestHeader('Authorization', `Bearer ${accessToken}`);
+    xhr.setRequestHeader('Authorization', `Bearer ${uploadToken}`);
 
     xhr.upload.onprogress = (event) => {
       if (event.lengthComputable) {

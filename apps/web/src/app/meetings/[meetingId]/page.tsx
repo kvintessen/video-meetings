@@ -97,7 +97,7 @@ export default async function MeetingPage({ params }: MeetingPageProps) {
         </p>
       </section>
 
-      <FileUploadForm accessToken={accessToken} meetingId={meetingId} />
+      <FileUploadForm meetingId={meetingId} />
 
       <MeetingFileList
         files={filesResult.data}
