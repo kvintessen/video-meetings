@@ -96,7 +96,7 @@ npm run test:debug
 `auth` и `users` — независимые модули на `@nestjs/cqrs`, не импортирующие друг друга: связь только через общую шину `CommandBus`/`QueryBus` (оба импортируют `CqrsModule`, оба зарегистрированы в `app.module.ts` как сиблинги).
 
 - `src/users/` — создание и поиск пользователей: `users.module.ts` (провайдер `USERS_REPOSITORY`), `users.repository.ts` (интерфейс), `prisma-users.repository.ts`, `commands/create-user.command.ts`+`.handler.ts` (+ `index.ts` → `USERS_COMMAND_HANDLERS`), `queries/find-user-by-email.query.ts`+`.handler.ts` (+ `index.ts` → `USERS_QUERY_HANDLERS`).
-- `src/auth/` — генерация/проверка токенов, хэширование и сверка пароля: `auth.module.ts` (`JwtModule`, экспортирует `JwtModule` и `JwtAuthGuard`), `auth.controller.ts` (только маппинг HTTP → команда через `CommandBus`), `access-token.service.ts` (подпись JWT), `commands/register-user`+`login-user` (`.command.ts`/`.handler.ts`, + `index.ts` → `AUTH_COMMAND_HANDLERS`), `guards/jwt-auth.guard.ts` (см. ниже), `decorators/current-user.decorator.ts` (`@CurrentUser()` — достаёт `request.user`), `dto/` — `AuthCredentialsDto` (email+password), `RegisterCredentialsDto` (+ `confirmPassword`, сверяется кастомным декоратором `matches-field.decorator.ts`), `AuthResponse`/`JwtPayload`.
+- `src/auth/` — генерация/проверка токенов, хэширование и сверка пароля: `auth.module.ts` (`JwtModule`, экспортирует `JwtModule` и `JwtAuthGuard`), `auth.controller.ts` (только маппинг HTTP → команда через `CommandBus`), `access-token.service.ts` (подпись JWT), `upload-token.service.ts` (см. ниже), `commands/register-user`+`login-user` (`.command.ts`/`.handler.ts`, + `index.ts` → `AUTH_COMMAND_HANDLERS`), `guards/jwt-auth.guard.ts` (см. ниже), `decorators/current-user.decorator.ts` (`@CurrentUser()` — достаёт `request.user`), `dto/` — `AuthCredentialsDto` (email+password), `RegisterCredentialsDto` (+ `confirmPassword`, сверяется кастомным декоратором `matches-field.decorator.ts`), `AuthResponse`/`JwtPayload`, `upload-token.dto.ts` (`UPLOAD_TOKEN_SCOPE`, `UploadTokenPayload`, `UploadTokenResponse`).
 
 Правила:
 
@@ -118,6 +118,14 @@ npm run test:debug
 `JwtAuthGuard` (`src/auth/guards/jwt-auth.guard.ts`) — единственная точка проверки аутентификации HTTP-запросов: читает `Authorization: Bearer <token>`, проверяет подпись/срок через `JwtService.verifyAsync`, при успехе кладёт payload в `request.user`, иначе `401`. Применяется точечно через `@UseGuards(JwtAuthGuard)` на каждом защищённом маршруте (глобального guard'а нет) — новый защищённый контроллер обязан навесить его сам.
 
 `@CurrentUser()` — используется только на маршрутах, где `JwtAuthGuard` уже отработал.
+
+### UploadTokenService (scoped upload-токен)
+
+`UploadTokenService` (`src/auth/upload-token.service.ts`) выдаёт отдельный короткоживущий JWT для загрузки файла в конкретную встречу: `issue(userId, meetingId)` → `{ uploadToken, expiresAt }`. Payload — `{ sub, meetingId, scope: 'file-upload' }` (`dto/upload-token.dto.ts`), тот же секрет `JWT_SECRET`, но TTL из `UPLOAD_TOKEN_EXPIRES_IN` (по умолчанию `5m`) — он переопределяет `expiresIn` из `JwtModule` и должен оставаться заведомо короче `JWT_EXPIRES_IN`. `expiresAt` берётся из claim `exp` уже подписанного токена, а не считается отдельно.
+
+Зачем отдельный токен: это единственный токен, который должен пересекать границу сервер→браузер (загрузка идёт напрямую из браузера ради прогресса `XMLHttpRequest`), поэтому его кража не должна давать доступ к аккаунту — см. `docs/prd-scoped-file-upload-token.md`.
+
+**Пока это только выдача.** Сам сервис ещё не зарегистрирован в `AuthModule` и не подключён к маршрутам: endpoint выдачи, guard проверки `scope`/`meetingId` на `POST /meetings/:meetingId/files` и отклонение такого токена на всех прочих маршрутах — следующие фазы плана. До этого момента upload-токен подписан тем же `JWT_SECRET` и `JwtAuthGuard` пропустил бы его как обычный access-токен (при этом `request.user.email` был бы `undefined`), поэтому выдавать его наружу нельзя.
 
 Чтобы `JwtAuthGuard` заработал в другом модуле (например `meetings`): модуль должен и импортировать `AuthModule` (там определён и экспортирован класс), и **отдельно** перечислить `JwtAuthGuard` в своих `providers` — иначе Nest не сможет сконструировать его через `@UseGuards()` в контроллере этого модуля (тип по ссылке резолвится в контексте DI модуля-потребителя, для чего там должен быть виден и сам провайдер, и его зависимость `JwtService` — отсюда `AuthModule` реэкспортирует ещё и `JwtModule`). См. `MeetingsModule` как пример.
 
@@ -180,6 +188,8 @@ npm run test:debug
 
 Меняешь архитектуру `apps/api` — новые модули/контроллеры/сервисы, структура `src/`, npm-скрипты, конфигурация NestJS/eslint/jest — обнови этот файл в том же изменении. Устаревшая документация не допускается — считай задачу незавершённой, пока `CLAUDE.md` не приведён в соответствие с фактическим состоянием кода. Изменения, затрагивающие весь монорепозиторий, отражай также в корневом `CLAUDE.md`.
 
-## File Upload
+## Plan scored file upload
 
-План и обоснование технических решений по загрузке/хранению/отдаче файлов встречи (все фазы) — @docs/plan-meeting-file-upload-and-display.md, @docs/prd-meeting-file-upload-and-display.md, @docs/reseach-meeting-file-upload.md.
+@/docs/prd-scoped-file-upload-token.md
+@docs/plan-scoped-file-upload-token.md
+@docs/research-scoped-file-upload-token.md
