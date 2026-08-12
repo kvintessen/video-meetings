@@ -16,11 +16,12 @@ import {
 } from '@nestjs/common';
 import { CommandBus, QueryBus } from '@nestjs/cqrs';
 import type { Response } from 'express';
-import { CurrentUser } from '../auth/decorators/current-user.decorator';
+import { CurrentUploadToken } from '../auth/decorators/current-upload-token.decorator';
 // isolatedModules + emitDecoratorMetadata: тип в декорированной сигнатуре
 // нужно импортировать через `import type`
-import type { JwtPayload } from '../auth/dto/auth-response.dto';
+import type { UploadTokenPayload } from '../auth/dto/upload-token.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { UploadTokenGuard } from '../auth/guards/upload-token.guard';
 import { MeetingOrganizerGuard } from '../meetings/guards/meeting-organizer.guard';
 import { MeetingParticipantGuard } from '../meetings/guards/meeting-participant.guard';
 import { DeleteMeetingFileCommand, UploadMeetingFileCommand } from './commands';
@@ -103,10 +104,10 @@ export class FilesController {
   }
 
   @Post()
-  @UseGuards(JwtAuthGuard, MeetingParticipantGuard)
+  @UseGuards(UploadTokenGuard)
   @UseInterceptors(MeetingFileInterceptor)
   async upload(
-    @CurrentUser() user: JwtPayload,
+    @CurrentUploadToken() uploadToken: UploadTokenPayload,
     @Param('meetingId') meetingId: string,
     @Query() { category }: UploadMeetingFileQueryDto,
     @UploadedFile() file?: Express.Multer.File,
@@ -116,7 +117,7 @@ export class FilesController {
     }
 
     const meetingFile = await this.commands.execute(
-      new UploadMeetingFileCommand(meetingId, user.sub, category, {
+      new UploadMeetingFileCommand(meetingId, uploadToken.sub, category, {
         originalName: file.originalname,
         mimeType: file.mimetype,
         sizeBytes: file.size,

@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { CqrsModule } from '@nestjs/cqrs';
 import { AuthModule } from '../auth/auth.module';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { UploadTokenGuard } from '../auth/guards/upload-token.guard';
 import { MeetingOrganizerGuard } from '../meetings/guards/meeting-organizer.guard';
 import { MeetingParticipantGuard } from '../meetings/guards/meeting-participant.guard';
 import { MeetingsModule } from '../meetings/meetings.module';
@@ -15,15 +16,16 @@ import { FILE_STORAGE } from './storage/file-storage';
 import { LocalFileStorage } from './storage/local-file-storage';
 
 @Module({
-  // AuthModule — за JwtService для JwtAuthGuard; MeetingsModule — за
-  // MeetingParticipantGuard/MeetingOrganizerGuard/MEETINGS_REPOSITORY для
-  // guard'ов участия и организатора (см. exports в meetings.module.ts). Все
-  // классы переобъявлены как провайдеры этого модуля по тому же паттерну,
-  // что и в MeetingsModule.
+  // AuthModule — за JwtService для JwtAuthGuard/UploadTokenGuard;
+  // MeetingsModule — за MeetingParticipantGuard/MeetingOrganizerGuard/
+  // MEETINGS_REPOSITORY для guard'ов участия и организатора (см. exports в
+  // meetings.module.ts). Все классы переобъявлены как провайдеры этого
+  // модуля по тому же паттерну, что и в MeetingsModule.
   imports: [CqrsModule, AuthModule, MeetingsModule],
   controllers: [FilesController],
   providers: [
     JwtAuthGuard,
+    UploadTokenGuard,
     MeetingParticipantGuard,
     MeetingOrganizerGuard,
     MeetingFilesConfigService,

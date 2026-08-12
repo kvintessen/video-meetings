@@ -162,6 +162,20 @@ describe('Meetings (e2e)', () => {
         .expect(401);
     });
 
+    it('возвращает 401 с upload-токеном вместо access-токена', async () => {
+      const organizer = await registerUser();
+      const created = await createMeeting(organizer.accessToken).expect(201);
+      const meetingId = (created.body as { id: string }).id;
+
+      const { uploadToken } = (
+        await issueUploadToken(organizer.accessToken, meetingId).expect(201)
+      ).body as { uploadToken: string };
+
+      await createMeeting(uploadToken, { title: 'Another meeting' }).expect(
+        401,
+      );
+    });
+
     it('не создаёт встречу без токена', async () => {
       await request(app.getHttpServer())
         .post(MEETINGS_URL)
@@ -236,6 +250,18 @@ describe('Meetings (e2e)', () => {
       const meetingId = (created.body as { id: string }).id;
 
       await getMeeting(outsider.accessToken, meetingId).expect(403);
+    });
+
+    it('возвращает 401 с upload-токеном вместо access-токена', async () => {
+      const organizer = await registerUser();
+      const created = await createMeeting(organizer.accessToken).expect(201);
+      const meetingId = (created.body as { id: string }).id;
+
+      const { uploadToken } = (
+        await issueUploadToken(organizer.accessToken, meetingId).expect(201)
+      ).body as { uploadToken: string };
+
+      await getMeeting(uploadToken, meetingId).expect(401);
     });
 
     it('возвращает 404 для несуществующей встречи', async () => {
