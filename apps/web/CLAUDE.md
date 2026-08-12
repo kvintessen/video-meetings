@@ -18,13 +18,25 @@ apps/web/
 │   │                     auth-layout.tsx (обвязка страниц входа/регистрации),
 │   │                     guest-cta.tsx (клиентские CTA-кнопки гостя, роутинг через onPress),
 │   │                     logout-action.ts (server action выхода)
-│   │   └── auth/        — маршруты с префиксом /auth
-│   │       ├── login/   — страница входа: page.tsx, login-form.tsx (клиент), actions.ts
-│   │       └── register/ — страница регистрации: page.tsx, register-form.tsx (клиент),
-│   │                       actions.ts (server action)
-│   └── lib/            — код без привязки к маршруту: api.ts (запросы к бэкенду),
-│                          access-token.ts (cookie с JWT, чтение сессии),
-│                          auth-credentials.ts (валидация), meetings.ts (заглушка данных)
+│   │   ├── auth/        — маршруты с префиксом /auth
+│   │   │   ├── login/   — страница входа: page.tsx, login-form.tsx (клиент), actions.ts
+│   │   │   └── register/ — страница регистрации: page.tsx, register-form.tsx (клиент),
+│   │   │                   actions.ts (server action)
+│   │   └── meetings/[meetingId]/ — страница встречи (Фаза 5): page.tsx (серверный
+│   │       компонент — GetMeeting + ListMeetingFiles, редирект неаутентифицированных
+│   │       на /auth/login, состояния «нет доступа»/«не найдена»),
+│   │       meeting-file-list.tsx (список файлов: имя, тип, размер, автор, дата,
+│   │       скачивание; пустое состояние), delete-file-button.tsx (клиент — AlertDialog
+│   │       с подтверждением, виден только организатору, после успеха router.refresh()),
+│   │       actions.ts (server action deleteMeetingFileAction),
+│   │       files/[fileId]/route.ts (Route Handler — стримит бинарное содержимое файла
+│   │       от бэкенда в браузер, см. «Работа с API» ниже)
+│   └── lib/            — код без привязки к маршруту: api.ts (запросы к бэкенду:
+│                          apiPost/apiGet/apiDelete + apiUrl), access-token.ts (cookie
+│                          с JWT, getAccessToken/getSession), auth-credentials.ts
+│                          (валидация), meetings.ts (заглушка данных для главной),
+│                          meeting-detail.ts (клиенты GetMeeting/ListMeetingFiles/
+│                          DeleteMeetingFile — реальные данные, не заглушка)
 ├── public/            — статические файлы
 ├── next.config.ts
 ├── postcss.config.mjs — плагин @tailwindcss/postcss (Tailwind CSS v4)
@@ -60,11 +72,14 @@ npm run format   # prettier --write "src/**/*.{ts,tsx}"
   - Переопределения стилей HeroUI пиши в `@layer components` — из `@layer base` они до компонентов не дотянутся: слои объявлены как `theme, base, components, utilities`, а токены темы лежат в `theme`.
 - Тема — `next-themes` в `src/app/providers.tsx` (`attribute={['class', 'data-theme']}`, по умолчанию системная): HeroUI переключает палитру по классу `light`/`dark` на `<html>`. Поэтому на `<html>` стоит `suppressHydrationWarning`.
 - Там же `RouterProvider` из `@heroui/react` — без него компоненты HeroUI с `href` (`Link` и т.п.) перезагружают страницу вместо навигации Next.
+- Там же `Toast.Provider` из `@heroui/react` — рендерит очередь тостов; после этого `toast(...)`/`toast.success(...)` можно вызывать из любого клиентского компонента без собственного провайдера (используется, например, в `delete-file-button.tsx` после удаления файла).
 
 ### Работа с API
 
-- Бэкенд вызывается **только с сервера** — из server actions и серверных компонентов через `src/lib/api.ts`. Адрес берётся из переменной окружения `API_URL` (в docker-compose это `http://api:3000`): из браузера имя сервиса недоступно. На бэкенде включён CORS (`CORS_ORIGIN`, см. `apps/api/CLAUDE.md`) — это задел на будущие запросы прямо из браузера, сегодняшний серверный вызов в нём не нуждается.
-- Access-токен, который возвращает `POST /auth/register` и `POST /auth/login`, кладётся в httpOnly-cookie (`src/lib/access-token.ts`) — клиентский JS его не читает. Там же `getSession()`: читает e-mail из payload JWT (без проверки подписи — токен кладёт только наш сервер, а авторизацию запросов к API всё равно проверяет он сам) для приветствия на главной, и `clearAccessToken()` для выхода.
+- Бэкенд вызывается **только с сервера** — из server actions и серверных компонентов через `src/lib/api.ts` (`apiPost`/`apiGet`/`apiDelete`, общий внутренний `request()`; `apiUrl(path)` — для мест, которым нужен сырой `fetch`, например стрим файла, см. ниже). Адрес берётся из переменной окружения `API_URL` (в docker-compose это `http://api:3000`): из браузера имя сервиса недоступно. На бэкенде включён CORS (`CORS_ORIGIN`, см. `apps/api/CLAUDE.md`) — это задел на будущие запросы прямо из браузера, сегодняшний серверный вызов в нём не нуждается. `apiGet`/`apiDelete` требуют `accessToken` (см. ниже) — они ходят на маршруты `meetings`/`files`, защищённые `JwtAuthGuard`.
+- Access-токен, который возвращает `POST /auth/register` и `POST /auth/login`, кладётся в httpOnly-cookie (`src/lib/access-token.ts`) — клиентский JS его не читает. Там же `getAccessToken()` — сырой токен для `Authorization: Bearer` заголовка к защищённым маршрутам, и `getSession()`: читает `{ userId, email }` из payload JWT (без проверки подписи — токен кладёт только наш сервер, а авторизацию запросов к API всё равно проверяет он сам) для приветствия на главной и для сравнения с `Meeting.organizerId` на странице встречи, и `clearAccessToken()` для выхода.
+- Страница встречи `src/app/meetings/[meetingId]/page.tsx` (Фаза 5, серверный компонент) — редиректит неаутентифицированных на `/auth/login` (`getAccessToken()` пуст или бэкенд ответил `401`), вызывает `getMeeting`/`getMeetingFiles` из `src/lib/meeting-detail.ts` (обёртки над `apiGet`), при `403`/`404` рендерит вместо страницы карточку-состояние («Нет доступа» / «Встреча не найдена»), при успехе — `meeting-file-list.tsx` (имя, тип, размер, автор — email резолвится по `uploadedById` через `meeting.participants`, дата, ссылка на скачивание). Организатор дополнительно видит `delete-file-button.tsx` (клиент, `AlertDialog` с подтверждением, server action `deleteMeetingFileAction` из `actions.ts`, после успеха — `toast.success(...)` и `router.refresh()`, чтобы серверный компонент перечитал список без отдельного клиентского состояния).
+- Скачивание файла идёт через собственный Route Handler `src/app/meetings/[meetingId]/files/[fileId]/route.ts`, а не напрямую на бэкенд: браузеру нужен обычный `href`, а бэкенд вызывается только с сервера (см. выше) — хендлер проксирует `GET .../files/:fileId`, добавляя `Authorization` из cookie, и стримит `Response.body` с оригинальными заголовками `Content-Type`/`Content-Disposition`/`Content-Length` дальше в браузер.
 - Правила валидации форм дублируют DTO бэкенда и живут в `src/lib/auth-credentials.ts`. Это подсказка в UI, а не замена серверной проверки: server action валидирует данные ещё раз.
 - Формы — `useActionState` + server action; ошибки полей и общие ошибки возвращаются в состоянии действия и рисуются через `FieldError`/`Alert`. Ошибку, относящуюся к конкретному полю (например, занятый e-mail — 409 от бэкенда), возвращай в `fieldErrors`, а не общим сообщением: она должна стоять под полем и говорить, что делать дальше.
 - У `Form` из HeroUI выставляется `validationBehavior="aria"`, а `isInvalid`/`FieldError` управляются вручную. Причина: `FieldError` из HeroUI всегда передаёт свои `children` в react-aria, поэтому стандартные сообщения нативной валидации не отображаются, а react-aria при этом гасит браузерную подсказку — пользователь не видит ничего. Отправку невалидной формы блокирует `onSubmit`.

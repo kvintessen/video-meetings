@@ -111,3 +111,43 @@ export function PlusIcon({ className = 'size-4' }: IconProps) {
     </svg>
   );
 }
+
+export function ArrowLeftIcon({ className = 'size-4' }: IconProps) {
+  return (
+    <svg className={className} {...baseProps}>
+      <path d="M19 12H5" />
+      <path d="m11 18-6-6 6-6" />
+    </svg>
+  );
+}
+
+export function DownloadIcon({ className = 'size-4' }: IconProps) {
+  return (
+    <svg className={className} {...baseProps}>
+      <path d="M12 3v12" />
+      <path d="m7.5 11 4.5 4.5 4.5-4.5" />
+      <path d="M4.5 19.5h15" />
+    </svg>
+  );
+}
+
+export function TrashIcon({ className = 'size-4' }: IconProps) {
+  return (
+    <svg className={className} {...baseProps}>
+      <path d="M4.5 7h15" />
+      <path d="M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2" />
+      <path d="M6.5 7l1 12.5a2 2 0 0 0 2 1.8h5a2 2 0 0 0 2-1.8L17.5 7" />
+      <path d="M10.5 11v6" />
+      <path d="M13.5 11v6" />
+    </svg>
+  );
+}
+
+export function FileIcon({ className = 'size-4' }: IconProps) {
+  return (
+    <svg className={className} {...baseProps}>
+      <path d="M7 3.5h6.5L18 8v12a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1v-15a1 1 0 0 1 1-1Z" />
+      <path d="M13.5 3.5V8H18" />
+    </svg>
+  );
+}
