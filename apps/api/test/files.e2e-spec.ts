@@ -289,4 +289,215 @@ describe('Files (e2e)', () => {
       ).expect(404);
     });
   });
+
+  describe(`GET ${MEETINGS_URL}/:meetingId/files`, () => {
+    it('возвращает 200 и список метаданных файлов встречи', async () => {
+      const organizer = await registerUser();
+      const meetingId = await createMeeting(organizer.accessToken);
+
+      const upload1 = await uploadFile(
+        organizer.accessToken,
+        meetingId,
+        'ATTACHMENT',
+        {
+          buffer: Buffer.from('content'),
+          filename: 'notes.pdf',
+          contentType: 'application/pdf',
+        },
+      ).expect(201);
+
+      const upload2 = await uploadFile(
+        organizer.accessToken,
+        meetingId,
+        'RECORDING',
+        {
+          buffer: Buffer.from('fake audio content'),
+          filename: 'call.mp3',
+          contentType: 'audio/mpeg',
+        },
+      ).expect(201);
+
+      const response = await request(app.getHttpServer())
+        .get(`${MEETINGS_URL}/${meetingId}/files`)
+        .set('Authorization', `Bearer ${organizer.accessToken}`)
+        .expect(200);
+
+      const body = response.body as { id: string }[];
+      expect(body).toHaveLength(2);
+      expect(body.map((file) => file.id).sort()).toEqual(
+        [
+          (upload1.body as { id: string }).id,
+          (upload2.body as { id: string }).id,
+        ].sort(),
+      );
+      expect(body[0]).not.toHaveProperty('storagePath');
+    });
+
+    it('возвращает 200 и пустой список, если файлов ещё нет', async () => {
+      const organizer = await registerUser();
+      const meetingId = await createMeeting(organizer.accessToken);
+
+      const response = await request(app.getHttpServer())
+        .get(`${MEETINGS_URL}/${meetingId}/files`)
+        .set('Authorization', `Bearer ${organizer.accessToken}`)
+        .expect(200);
+
+      expect(response.body).toEqual([]);
+    });
+
+    it('возвращает 401 без токена', async () => {
+      const organizer = await registerUser();
+      const meetingId = await createMeeting(organizer.accessToken);
+
+      await request(app.getHttpServer())
+        .get(`${MEETINGS_URL}/${meetingId}/files`)
+        .expect(401);
+    });
+
+    it('возвращает 403, когда вызывающий не участник встречи', async () => {
+      const organizer = await registerUser();
+      const outsider = await registerUser();
+      const meetingId = await createMeeting(organizer.accessToken);
+
+      await request(app.getHttpServer())
+        .get(`${MEETINGS_URL}/${meetingId}/files`)
+        .set('Authorization', `Bearer ${outsider.accessToken}`)
+        .expect(403);
+    });
+
+    it('возвращает 404 для несуществующей встречи', async () => {
+      const organizer = await registerUser();
+
+      await request(app.getHttpServer())
+        .get(`${MEETINGS_URL}/00000000-0000-4000-8000-000000000000/files`)
+        .set('Authorization', `Bearer ${organizer.accessToken}`)
+        .expect(404);
+    });
+  });
+
+  describe(`GET ${MEETINGS_URL}/:meetingId/files/:fileId`, () => {
+    it('возвращает 200, содержимое файла и корректные заголовки', async () => {
+      const organizer = await registerUser();
+      const meetingId = await createMeeting(organizer.accessToken);
+      const content = '%PDF-1.4 fake pdf content';
+
+      const upload = await uploadFile(
+        organizer.accessToken,
+        meetingId,
+        'ATTACHMENT',
+        {
+          buffer: Buffer.from(content),
+          filename: 'slides.pdf',
+          contentType: 'application/pdf',
+        },
+      ).expect(201);
+      const fileId = (upload.body as { id: string }).id;
+
+      const response = await request(app.getHttpServer())
+        .get(`${MEETINGS_URL}/${meetingId}/files/${fileId}`)
+        .set('Authorization', `Bearer ${organizer.accessToken}`)
+        .buffer(true)
+        .parse((res, callback) => {
+          const chunks: Buffer[] = [];
+          res.on('data', (chunk: Buffer) => chunks.push(chunk));
+          res.on('end', () => callback(null, Buffer.concat(chunks)));
+        })
+        .expect(200);
+
+      expect(response.headers['content-type']).toContain('application/pdf');
+      expect(response.headers['content-disposition']).toContain('slides.pdf');
+      expect((response.body as Buffer).toString('utf8')).toBe(content);
+    });
+
+    it('возвращает 401 без токена', async () => {
+      const organizer = await registerUser();
+      const meetingId = await createMeeting(organizer.accessToken);
+      const upload = await uploadFile(
+        organizer.accessToken,
+        meetingId,
+        'ATTACHMENT',
+        {
+          buffer: Buffer.from('content'),
+          filename: 'notes.pdf',
+          contentType: 'application/pdf',
+        },
+      ).expect(201);
+
+      await request(app.getHttpServer())
+        .get(
+          `${MEETINGS_URL}/${meetingId}/files/${(upload.body as { id: string }).id}`,
+        )
+        .expect(401);
+    });
+
+    it('возвращает 403, когда вызывающий не участник встречи', async () => {
+      const organizer = await registerUser();
+      const outsider = await registerUser();
+      const meetingId = await createMeeting(organizer.accessToken);
+      const upload = await uploadFile(
+        organizer.accessToken,
+        meetingId,
+        'ATTACHMENT',
+        {
+          buffer: Buffer.from('content'),
+          filename: 'notes.pdf',
+          contentType: 'application/pdf',
+        },
+      ).expect(201);
+
+      await request(app.getHttpServer())
+        .get(
+          `${MEETINGS_URL}/${meetingId}/files/${(upload.body as { id: string }).id}`,
+        )
+        .set('Authorization', `Bearer ${outsider.accessToken}`)
+        .expect(403);
+    });
+
+    it('возвращает 404 для несуществующего файла', async () => {
+      const organizer = await registerUser();
+      const meetingId = await createMeeting(organizer.accessToken);
+
+      await request(app.getHttpServer())
+        .get(
+          `${MEETINGS_URL}/${meetingId}/files/00000000-0000-4000-8000-000000000000`,
+        )
+        .set('Authorization', `Bearer ${organizer.accessToken}`)
+        .expect(404);
+    });
+
+    it('возвращает 404 для несуществующей встречи', async () => {
+      const organizer = await registerUser();
+
+      await request(app.getHttpServer())
+        .get(
+          `${MEETINGS_URL}/00000000-0000-4000-8000-000000000000/files/00000000-0000-4000-8000-000000000000`,
+        )
+        .set('Authorization', `Bearer ${organizer.accessToken}`)
+        .expect(404);
+    });
+
+    it('возвращает 404, если файл принадлежит другой встрече', async () => {
+      const organizer = await registerUser();
+      const meetingId1 = await createMeeting(organizer.accessToken);
+      const meetingId2 = await createMeeting(organizer.accessToken);
+
+      const upload = await uploadFile(
+        organizer.accessToken,
+        meetingId1,
+        'ATTACHMENT',
+        {
+          buffer: Buffer.from('content'),
+          filename: 'notes.pdf',
+          contentType: 'application/pdf',
+        },
+      ).expect(201);
+
+      await request(app.getHttpServer())
+        .get(
+          `${MEETINGS_URL}/${meetingId2}/files/${(upload.body as { id: string }).id}`,
+        )
+        .set('Authorization', `Bearer ${organizer.accessToken}`)
+        .expect(404);
+    });
+  });
 });

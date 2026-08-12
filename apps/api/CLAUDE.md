@@ -24,7 +24,8 @@ apps/api/
 │   ├── meetings/                — модуль встреч по CQRS: создание встречи, данные встречи
 │   │                              с участниками, добавление участника, guard проверки участия
 │   ├── files/                   — модуль файлов встречи по CQRS: загрузка файла
-│   │                              (multipart), конфигурируемые лимиты, хранение на диске
+│   │                              (multipart), конфигурируемые лимиты, хранение на диске,
+│   │                              список файлов встречи, стриминг содержимого файла
 │   └── generated/prisma/        — сгенерированный Prisma Client (не коммитится)
 ├── prisma/
 │   ├── schema.prisma            — модели (User, Meeting, MeetingParticipant, MeetingFile)
@@ -212,13 +213,18 @@ src/meetings/
 
 ### Файлы встречи (CQRS)
 
-`files` — CQRS-модуль загрузки файлов встречи (Фаза 2 плана `docs/plan-meeting-file-upload-and-display.md`). В отличие от `auth`/`users`, `files` **напрямую импортирует** `MeetingsModule` (не через шину CQRS) — маршрут `meetings/:meetingId/files` неотделим от домена встреч и переиспользует его `MeetingParticipantGuard`, как описано выше.
+`files` — CQRS-модуль файлов встречи: загрузка (Фаза 2), список и скачивание содержимого
+(Фаза 3 плана `docs/plan-meeting-file-upload-and-display.md`). В отличие от `auth`/`users`,
+`files` **напрямую импортирует** `MeetingsModule` (не через шину CQRS) — маршруты
+`meetings/:meetingId/files*` неотделимы от домена встреч и переиспользуют его
+`MeetingParticipantGuard`, как описано выше.
 
 ```
 src/files/
 ├── files.module.ts             — CqrsModule, AuthModule, MeetingsModule, провайдер
 │                                  FILES_REPOSITORY (Prisma), FILE_STORAGE (диск) + обработчики
-├── files.controller.ts         — POST /meetings/:meetingId/files
+├── files.controller.ts         — POST /meetings/:meetingId/files, GET .../files,
+│                                  GET .../files/:fileId (стриминг через StreamableFile)
 ├── files.repository.ts         — интерфейс FilesRepository, токен FILES_REPOSITORY,
 │                                  доменные MeetingFile/MeetingFileCategory
 ├── prisma-files.repository.ts
@@ -227,9 +233,11 @@ src/files/
 │                                  списки допустимых mime-типов по категориям; на
 │                                  OnModuleInit создаёт каталог хранения (mkdir -p)
 ├── storage/
-│   ├── file-storage.ts         — интерфейс FileStorage, токен FILE_STORAGE (remove по
-│   │                              storagePath) — тонкая обёртка для unit-тестов без диска
-│   └── local-file-storage.ts   — LocalFileStorage: fs.unlink, ошибку только логирует
+│   ├── file-storage.ts         — интерфейс FileStorage, токен FILE_STORAGE: remove по
+│   │                              storagePath, createReadStream по storagePath — тонкая
+│   │                              обёртка для unit-тестов без диска
+│   └── local-file-storage.ts   — LocalFileStorage: fs.unlink (ошибку только логирует),
+│                                  fs.createReadStream
 ├── interceptors/
 │   └── meeting-file.interceptor.ts — MeetingFileInterceptor: multer с diskStorage
 │       (сконфигурированным через MeetingFilesConfigService), проверяет query.category
@@ -240,6 +248,16 @@ src/files/
 │   │                                 файл через FileStorage и бросает 400, иначе сохраняет
 │   │                                 метаданные
 │   └── index.ts                     — FILES_COMMAND_HANDLERS
+├── queries/
+│   ├── list-meeting-files.query.ts / .handler.ts — файлы встречи, отсортированные
+│   │                                 по createdAt (по возрастанию)
+│   ├── get-meeting-file-content.query.ts / .handler.ts — находит файл по id, 404,
+│   │                                 если его нет или он принадлежит другой встрече
+│   │                                 (guard участия проверяет только участие в
+│   │                                 :meetingId из пути, не связь :fileId с ним),
+│   │                                 иначе отдаёт метаданные + поток на чтение
+│   │                                 (FileStorage.createReadStream)
+│   └── index.ts                     — FILES_QUERY_HANDLERS
 └── dto/                              — UploadMeetingFileQueryDto (category, @IsEnum),
                                         MeetingFileResponse + toMeetingFileResponse
                                         (storagePath никогда не попадает в ответ)
@@ -250,10 +268,13 @@ src/files/
 - Nest применяет пайпы/валидацию `@Query()` **после** `NestInterceptor.intercept()` (пайпы вызываются внутри `next.handle()`), поэтому `UploadMeetingFileQueryDto`/`class-validator` не успевает отклонить невалидную `category` до того, как файл уже дошёл до диска через встроенный `FileInterceptor`. Поэтому `MeetingFileInterceptor` — не обёртка над `FileInterceptor('file', {...})` из `@nestjs/platform-express` (его опции статичны на момент объявления декоратора, до инициализации DI, и не могут прочитать `ConfigService`), а собственный `NestInterceptor`, руками вызывающий `multer(...).single('file')` с опциями от `MeetingFilesConfigService`; он же проверяет `category` из `request.query` до вызова `multer`, чтобы не оставлять осиротевший файл на диске при невалидной категории.
 - Размер/mime-тип проверяются в двух разных местах намеренно: лимит размера (`MEETING_FILE_MAX_SIZE_BYTES`) — на уровне `multer` (`limits.fileSize`, прерывает поток раньше, чем файл полностью запишется), mime-тип — в `UploadMeetingFileHandler` (после того как файл уже на диске, так как заявленный `Content-Type` — то, что положил клиент, а не проверка содержимого).
 - `storagePath` в БД — сгенерированный `crypto.randomUUID()` (без расширения), не `originalname` — закрывает path traversal через имя файла один ходом. Абсолютный путь всегда собирается через `MeetingFilesConfigService.storageDir` + `storagePath`, никогда не хранится целиком в БД — это позволяет переносить каталог хранения, не трогая записи.
+- `GET .../files/:fileId` отдаёт файл через `StreamableFile` (`@nestjs/common`): контроллер выставляет заголовки (`Content-Type` из `mimeType`, `Content-Disposition` — `attachment` с ASCII-fallback `filename` и `filename*=UTF-8''...` для не-ASCII имён, `Content-Length` из `sizeBytes`) на `@Res({ passthrough: true })` до возврата `StreamableFile` — Nest уважает уже выставленный `Content-Type` и не подставляет `application/octet-stream` по умолчанию.
 
-Контракт HTTP (маршрут требует `JwtAuthGuard`, `MeetingParticipantGuard`):
+Контракт HTTP (все маршруты требуют `JwtAuthGuard`, `MeetingParticipantGuard`):
 
 - `POST /meetings/:meetingId/files?category=RECORDING|ATTACHMENT` → `multipart/form-data`, поле `file`; `201` + `MeetingFileResponse`; `400` при отсутствии файла, невалидной `category` или неподдерживаемом для категории mime-типе; `413` при превышении `MEETING_FILE_MAX_SIZE_BYTES`; `403`, если вызывающий не участник встречи; `404`, если встречи нет.
+- `GET /meetings/:meetingId/files` → `200` + `MeetingFileResponse[]` (может быть пустым); `403`/`404` как выше.
+- `GET /meetings/:meetingId/files/:fileId` → `200` + бинарное содержимое файла с заголовками `Content-Type`/`Content-Disposition`/`Content-Length`; `403`, если вызывающий не участник встречи `:meetingId`; `404`, если встречи нет, файла с таким id нет, либо он принадлежит другой встрече.
 - `MeetingFileResponse` = `{ id, meetingId, uploadedById, category, originalName, mimeType, sizeBytes, createdAt }` (без `storagePath`).
 - Переменные окружения: `MEETING_FILES_STORAGE_DIR`, `MEETING_FILE_MAX_SIZE_BYTES`, `MEETING_FILE_ALLOWED_RECORDING_MIME_TYPES`, `MEETING_FILE_ALLOWED_ATTACHMENT_MIME_TYPES` (списки через запятую) — заданы в `.env`/`.env.example`/`.env.test` и в `docker-compose.yml` (сервис `api`). Каталог хранения в Docker — именованный volume `meeting_files`, примонтированный поверх `apps/api/storage/meeting-files` внутри бинд-маунта репозитория (см. корневой `CLAUDE.md`, раздел «Docker») — без него бинарные пользовательские файлы писались бы прямо в рабочее дерево на хосте.
 

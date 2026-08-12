@@ -8,6 +8,7 @@ import { FILES_COMMAND_HANDLERS } from './commands';
 import { FILES_REPOSITORY } from './files.repository';
 import { FilesController } from './files.controller';
 import { MeetingFilesConfigService } from './meeting-files.config';
+import { FILES_QUERY_HANDLERS } from './queries';
 import { PrismaFilesRepository } from './prisma-files.repository';
 import { FILE_STORAGE } from './storage/file-storage';
 import { LocalFileStorage } from './storage/local-file-storage';
@@ -26,6 +27,7 @@ import { LocalFileStorage } from './storage/local-file-storage';
     { provide: FILES_REPOSITORY, useClass: PrismaFilesRepository },
     { provide: FILE_STORAGE, useClass: LocalFileStorage },
     ...FILES_COMMAND_HANDLERS,
+    ...FILES_QUERY_HANDLERS,
   ],
 })
 export class FilesModule {}

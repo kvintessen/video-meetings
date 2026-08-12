@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { promises as fs } from 'node:fs';
+import { createReadStream, promises as fs } from 'node:fs';
 import path from 'node:path';
+import { Readable } from 'node:stream';
 import { MeetingFilesConfigService } from '../meeting-files.config';
 import { FileStorage } from './file-storage';
 
@@ -20,5 +21,11 @@ export class LocalFileStorage implements FileStorage {
         `Не удалось удалить файл ${storagePath}: ${String(error)}`,
       );
     }
+  }
+
+  createReadStream(storagePath: string): Readable {
+    return createReadStream(
+      path.join(this.filesConfig.storageDir, storagePath),
+    );
   }
 }

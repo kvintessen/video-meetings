@@ -32,6 +32,18 @@ export interface CreateMeetingFileData {
  */
 export interface FilesRepository {
   create(data: CreateMeetingFileData): Promise<MeetingFile>;
+  /**
+   * Ищет файл сразу скопировано по (meetingId, id) на уровне запроса к БД —
+   * не через findById + сравнение meetingId в вызывающем коде: иначе защиту
+   * от IDOR (:fileId чужой встречи) пришлось бы переносить в каждый новый
+   * обработчик вручную и не забыть про неё (см. DeleteMeetingFile в Фазе 4).
+   */
+  findByIdForMeeting(
+    meetingId: string,
+    id: string,
+  ): Promise<MeetingFile | null>;
+  /** Отсортировано по дате загрузки (createdAt) по возрастанию. */
+  findByMeetingId(meetingId: string): Promise<MeetingFile[]>;
 }
 
 export const FILES_REPOSITORY = Symbol('FILES_REPOSITORY');
