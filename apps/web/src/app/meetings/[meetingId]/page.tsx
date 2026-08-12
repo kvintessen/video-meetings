@@ -11,6 +11,7 @@ import {
   HTTP_STATUS_UNAUTHORIZED,
 } from '@/lib/http-status';
 import { getMeeting, getMeetingFiles } from '@/lib/meeting-detail';
+import { FileUploadForm } from './file-upload-form';
 import { MeetingFileList } from './meeting-file-list';
 
 export const metadata: Metadata = {
@@ -95,6 +96,8 @@ export default async function MeetingPage({ params }: MeetingPageProps) {
           {formatDate(meeting.createdAt)}
         </p>
       </section>
+
+      <FileUploadForm accessToken={accessToken} meetingId={meetingId} />
 
       <MeetingFileList
         files={filesResult.data}

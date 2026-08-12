@@ -46,6 +46,13 @@ services:
       # Адрес бэкенда для серверных запросов web (server actions/RSC).
       # Имя сервиса, а не localhost: запрос уходит изнутри docker-сети.
       - API_URL=http://api:3000
+      # Адрес бэкенда для прямых запросов из браузера (загрузка файлов —
+      # см. apps/web/CLAUDE.md, «Загрузка файлов»). NEXT_PUBLIC_*
+      # инлайнится в клиентский бандл при сборке, поэтому здесь порт хоста
+      # (localhost:3001, см. api.ports), а не имя docker-сервиса — из
+      # браузера пользователя оно недоступно. Разрешён через CORS_ORIGIN
+      # на api.
+      - NEXT_PUBLIC_API_URL=http://localhost:3001
       # NODE_ENV намеренно не задан: Next.js выставляет его сам (development для
       # `next dev`, production для `next build`). Прибитый development ломает
       # `next build` — React собирается в dev-режиме и пререндер падает.
