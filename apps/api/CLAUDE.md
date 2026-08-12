@@ -29,7 +29,7 @@ NestJS бэкенд (TypeScript, Prisma 7, PostgreSQL). Общее — в кор
 
 Токен — JWT HS256, payload `{ sub, email }`. E-mail нормализуется в DTO (trim + lowercase), пароль — bcrypt. `POST /auth/login` отвечает одинаковым `401` и на неверный пароль, и на неизвестный e-mail — не расщепляй эти случаи.
 
-`auth/upload-token.service.ts` выдаёт отдельный короткоживущий scoped-токен для прямой загрузки файла из браузера — `POST /meetings/:meetingId/upload-token` (за `JwtAuthGuard` + `MeetingParticipantGuard`) отдаёт его текущему участнику встречи. **Токен пока не ограничен в применении**: подписан он тем же секретом, что и access-токен, `JwtAuthGuard` не проверяет claim `scope` и пропустит upload-токен как обычный access-токен на любом другом маршруте — guard, отклоняющий его вне `POST .../files`, ещё не добавлен (следующая фаза). Контекст — `docs/*-scoped-file-upload-token.md`.
+`auth/upload-token.service.ts` выдаёт отдельный короткоживущий scoped-токен для прямой загрузки файла из браузера — `POST /meetings/:meetingId/upload-token` (за `JwtAuthGuard` + `MeetingParticipantGuard`) отдаёт его текущему участнику встречи. Принимает его только `POST /meetings/:meetingId/files`, за `UploadTokenGuard` (`auth/guards/upload-token.guard.ts`): проверяет подпись/`exp`, claim `scope === 'file-upload'` и совпадение claim `meetingId` с `:meetingId` маршрута — в базу не ходит, в отличие от `MeetingParticipantGuard`, которую он там заменяет. `JwtAuthGuard`, в свою очередь, явно отклоняет upload-токен (по claim `scope`) на всех прочих маршрутах — оба подписаны одним секретом, и без этой проверки `JwtAuthGuard` принял бы upload-токен как обычный access-токен. Контекст — `docs/*-scoped-file-upload-token.md`.
 
 ## Тесты
 
