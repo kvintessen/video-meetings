@@ -96,6 +96,14 @@ describe('Meetings (e2e)', () => {
     return token ? req.set('Authorization', `Bearer ${token}`) : req;
   };
 
+  const issueUploadToken = (token: string | undefined, meetingId: string) => {
+    const req = request(app.getHttpServer()).post(
+      `${MEETINGS_URL}/${meetingId}/upload-token`,
+    );
+
+    return token ? req.set('Authorization', `Bearer ${token}`) : req;
+  };
+
   describe(`POST ${MEETINGS_URL}`, () => {
     it('возвращает 201 и создаёт встречу для аутентифицированного пользователя', async () => {
       const organizer = await registerUser();
@@ -358,6 +366,92 @@ describe('Meetings (e2e)', () => {
       const meetingId = (created.body as { id: string }).id;
 
       await addParticipant(organizer.accessToken, meetingId, body).expect(400);
+    });
+  });
+
+  describe(`POST ${MEETINGS_URL}/:meetingId/upload-token`, () => {
+    it('возвращает 201 и upload-токен с claims sub/meetingId/scope для участника', async () => {
+      const organizer = await registerUser();
+      const created = await createMeeting(organizer.accessToken).expect(201);
+      const meetingId = (created.body as { id: string }).id;
+
+      const response = await issueUploadToken(
+        organizer.accessToken,
+        meetingId,
+      ).expect(201);
+
+      const body = response.body as { uploadToken: string; expiresAt: string };
+
+      expect(body.uploadToken).toEqual(expect.any(String));
+      expect(new Date(body.expiresAt).toString()).not.toBe('Invalid Date');
+
+      const { payload } = decodeJwt(body.uploadToken);
+
+      expect(payload).toMatchObject({
+        sub: organizer.userId,
+        meetingId,
+        scope: 'file-upload',
+      });
+    });
+
+    it('возвращает upload-токен, срок жизни которого короче access-токена', async () => {
+      const organizer = await registerUser();
+      const created = await createMeeting(organizer.accessToken).expect(201);
+      const meetingId = (created.body as { id: string }).id;
+
+      const response = await issueUploadToken(
+        organizer.accessToken,
+        meetingId,
+      ).expect(201);
+
+      const { payload: accessPayload } = decodeJwt(organizer.accessToken);
+      const { payload: uploadPayload } = decodeJwt(
+        (response.body as { uploadToken: string }).uploadToken,
+      );
+
+      const accessTtl = accessPayload.exp - accessPayload.iat;
+      const uploadTtl = uploadPayload.exp - uploadPayload.iat;
+
+      expect(uploadTtl).toBeLessThan(accessTtl);
+    });
+
+    it('возвращает 201 для участника, добавленного после создания', async () => {
+      const organizer = await registerUser();
+      const participant = await registerUser();
+      const created = await createMeeting(organizer.accessToken).expect(201);
+      const meetingId = (created.body as { id: string }).id;
+
+      await addParticipant(organizer.accessToken, meetingId, {
+        email: participant.email,
+      }).expect(201);
+
+      await issueUploadToken(participant.accessToken, meetingId).expect(201);
+    });
+
+    it('возвращает 401 без токена', async () => {
+      const organizer = await registerUser();
+      const created = await createMeeting(organizer.accessToken).expect(201);
+      const meetingId = (created.body as { id: string }).id;
+
+      await issueUploadToken(undefined, meetingId).expect(401);
+    });
+
+    it('возвращает 403 для аутентифицированного пользователя, не являющегося участником', async () => {
+      const organizer = await registerUser();
+      const outsider = await registerUser();
+      const created = await createMeeting(organizer.accessToken).expect(201);
+      const meetingId = (created.body as { id: string }).id;
+
+      await issueUploadToken(outsider.accessToken, meetingId).expect(403);
+    });
+
+    it('возвращает 404 для несуществующей встречи', async () => {
+      const user = await registerUser();
+
+      await issueUploadToken(
+        user.accessToken,
+        '00000000-0000-4000-8000-000000000000',
+      ).expect(404);
     });
   });
 });

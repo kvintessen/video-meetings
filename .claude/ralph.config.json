@@ -1,7 +1,16 @@
 {
-    "milestone": "",
-    "maxIterations": "1",
-     "maxTurns": "50",
-    "branch": "feature/phase-7",
-    "promt": "Прочитай ./claude/ralph.md и следуй правилам оттуда. Возьми следующую открытую Issue из milestone '{milestone}' и реализуй его в '{brach}'. Не создавай  PR - просто закрой Issue через closes в commit"
+  "active": false,
+  "maxIterations": 1,
+  "maxTurns": 20,
+  "prompt": "Прочитай .claude/ralph.md и следуй правилам оттуда. Прочитай docs/research-scoped-file-upload-token.md. Возьми следующую открытую Issue из milestone '{milestone}' и реализуй его в '{branch}'",
+  "phases": [
+    {
+      "milestone": "Фаза 1: Backend — выдача scoped upload-токена",
+      "branch": "feature/phase-7"
+    },
+    {
+      "milestone": "Фаза 2: Backend — принудительное ограничение области действия токена",
+      "branch": "feature/phase-8"
+    }
+  ]
 }

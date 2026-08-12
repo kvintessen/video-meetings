@@ -79,6 +79,9 @@ export class FilesController {
       new GetMeetingFileContentQuery(meetingId, fileId),
     );
 
+    // Заголовки выставляются на passthrough-Response до возврата
+    // StreamableFile: уже выставленный Content-Type Nest уважает и не
+    // подменяет его на application/octet-stream.
     res.set({
       'Content-Type': file.mimeType,
       'Content-Disposition': buildContentDisposition(file.originalName),

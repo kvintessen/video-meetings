@@ -6,6 +6,7 @@ import { AccessTokenService } from './access-token.service';
 import { AuthController } from './auth.controller';
 import { AUTH_COMMAND_HANDLERS } from './commands';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
+import { UploadTokenService } from './upload-token.service';
 
 @Module({
   imports: [
@@ -28,9 +29,14 @@ import { JwtAuthGuard } from './guards/jwt-auth.guard';
     }),
   ],
   controllers: [AuthController],
-  providers: [AccessTokenService, JwtAuthGuard, ...AUTH_COMMAND_HANDLERS],
+  providers: [
+    AccessTokenService,
+    JwtAuthGuard,
+    UploadTokenService,
+    ...AUTH_COMMAND_HANDLERS,
+  ],
   // JwtModule — чтобы JwtService был виден другим модулям, реэкспортирующим
-  // JwtAuthGuard в своих providers (см. MeetingsModule).
-  exports: [JwtAuthGuard, JwtModule],
+  // JwtAuthGuard/UploadTokenService в своих providers (см. MeetingsModule).
+  exports: [JwtAuthGuard, UploadTokenService, JwtModule],
 })
 export class AuthModule {}

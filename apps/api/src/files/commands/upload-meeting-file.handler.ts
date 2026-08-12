@@ -25,6 +25,10 @@ export class UploadMeetingFileHandler implements ICommandHandler<UploadMeetingFi
   }: UploadMeetingFileCommand): Promise<MeetingFile> {
     const allowedMimeTypes = this.filesConfig.getAllowedMimeTypes(category);
 
+    // Лимит размера проверяет multer (limits.fileSize рвёт поток, не дожидаясь
+    // полной записи), а mime-тип — здесь: файл к этому моменту уже на диске,
+    // поэтому отклонённый удаляем сами. Проверяется заявленный клиентом
+    // Content-Type, а не содержимое файла.
     if (!allowedMimeTypes.includes(file.mimeType)) {
       await this.storage.remove(file.storagePath);
       throw new BadRequestException(
