@@ -17,6 +17,12 @@
 - Никогда не читай и не грепай `node_modules`, `.next`, `dist`, `package-lock.json` и сгенерированный Prisma Client (`apps/api/src/generated/prisma`).
 - Тесты гоняй точечно (`npm run test:api -- <путь>`), логи контейнеров — с `--tail`. Полный `test:e2e:api` и `build` — только когда правда нужны (перед коммитом их и так прогонит pre-commit хук).
 - Отчёт — итог и следствия, а не протокол шагов и не пересказ того, что пользователь уже видит (дифф, вывод команды, содержимое файла).
+- git diff всегда с --unified=0
+- git log всегда с --oneline -10
+- gh issue list всегда с --json number,title
+- npm run test всегда с --silent
+- npx tsc --noEmit всегда с 2>&1 | tail -5
+
 
 ## Где живут знания
 
