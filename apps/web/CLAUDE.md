@@ -28,6 +28,9 @@ apps/web/
 │   │       meeting-file-list.tsx (список файлов: имя, тип, размер, автор, дата,
 │   │       скачивание; пустое состояние), delete-file-button.tsx (клиент — AlertDialog
 │   │       с подтверждением, виден только организатору, после успеха router.refresh()),
+│   │       file-upload-form.tsx (Фаза 6, клиент — область drag-and-drop с
+│   │       fallback-диалогом выбора файла, выбор категории RECORDING/ATTACHMENT,
+│   │       индикатор прогресса, инлайн-ошибки; см. «Загрузка файлов» ниже),
 │   │       actions.ts (server action deleteMeetingFileAction),
 │   │       files/[fileId]/route.ts (Route Handler — стримит бинарное содержимое файла
 │   │       от бэкенда в браузер, см. «Работа с API» ниже)
@@ -36,7 +39,9 @@ apps/web/
 │                          с JWT, getAccessToken/getSession), auth-credentials.ts
 │                          (валидация), meetings.ts (заглушка данных для главной),
 │                          meeting-detail.ts (клиенты GetMeeting/ListMeetingFiles/
-│                          DeleteMeetingFile — реальные данные, не заглушка)
+│                          DeleteMeetingFile — реальные данные, не заглушка),
+│                          meeting-file-upload.ts (Фаза 6 — прямая загрузка файла
+│                          браузер→API через XMLHttpRequest, см. «Загрузка файлов»)
 ├── public/            — статические файлы
 ├── next.config.ts
 ├── postcss.config.mjs — плагин @tailwindcss/postcss (Tailwind CSS v4)
@@ -80,6 +85,7 @@ npm run format   # prettier --write "src/**/*.{ts,tsx}"
 - Access-токен, который возвращает `POST /auth/register` и `POST /auth/login`, кладётся в httpOnly-cookie (`src/lib/access-token.ts`) — клиентский JS его не читает. Там же `getAccessToken()` — сырой токен для `Authorization: Bearer` заголовка к защищённым маршрутам, и `getSession()`: читает `{ userId, email }` из payload JWT (без проверки подписи — токен кладёт только наш сервер, а авторизацию запросов к API всё равно проверяет он сам) для приветствия на главной и для сравнения с `Meeting.organizerId` на странице встречи, и `clearAccessToken()` для выхода.
 - Страница встречи `src/app/meetings/[meetingId]/page.tsx` (Фаза 5, серверный компонент) — редиректит неаутентифицированных на `/auth/login` (`getAccessToken()` пуст или бэкенд ответил `401`), вызывает `getMeeting`/`getMeetingFiles` из `src/lib/meeting-detail.ts` (обёртки над `apiGet`), при `403`/`404` рендерит вместо страницы карточку-состояние («Нет доступа» / «Встреча не найдена»), при успехе — `meeting-file-list.tsx` (имя, тип, размер, автор — email резолвится по `uploadedById` через `meeting.participants`, дата, ссылка на скачивание). Организатор дополнительно видит `delete-file-button.tsx` (клиент, `AlertDialog` с подтверждением, server action `deleteMeetingFileAction` из `actions.ts`, после успеха — `toast.success(...)` и `router.refresh()`, чтобы серверный компонент перечитал список без отдельного клиентского состояния).
 - Скачивание файла идёт через собственный Route Handler `src/app/meetings/[meetingId]/files/[fileId]/route.ts`, а не напрямую на бэкенд: браузеру нужен обычный `href`, а бэкенд вызывается только с сервера (см. выше) — хендлер проксирует `GET .../files/:fileId`, добавляя `Authorization` из cookie, и стримит `Response.body` с оригинальными заголовками `Content-Type`/`Content-Disposition`/`Content-Length` дальше в браузер.
+- Загрузка файла (Фаза 6, `file-upload-form.tsx` + `src/lib/meeting-file-upload.ts`) — единственное исключение из правила «бэкенд вызывается только с сервера»: запрос уходит напрямую браузер→API через `XMLHttpRequest` (не `fetch`/server action — только `XMLHttpRequest.upload.onprogress` отдаёт прогресс загрузки). Для этого `page.tsx` передаёт `accessToken` клиентскому компоненту как проп — единственное место в проекте, где access-токен попадает в клиентский код, — а адрес бэкенда берётся из `NEXT_PUBLIC_API_URL` (доступен в браузере, в отличие от `API_URL` в `src/lib/api.ts`; порт хоста, а не имя docker-сервиса, см. `NEXT_PUBLIC_API_URL` в корневом `docker-compose.yml`). CORS на бэкенде (`CORS_ORIGIN`, см. apps/api/CLAUDE.md) уже настроен под этот сценарий. `meeting-file-upload.ts` также дублирует лимит размера и списки допустимых mime-типов по категориям (см. `MEETING_FILE_MAX_SIZE_BYTES`/`MEETING_FILE_ALLOWED_*_MIME_TYPES` в apps/api/CLAUDE.md) — только как подсказка в UI до отправки запроса (по `file.type`, который браузер определяет не всегда надёжно), не замена серверной проверки.
 - Правила валидации форм дублируют DTO бэкенда и живут в `src/lib/auth-credentials.ts`. Это подсказка в UI, а не замена серверной проверки: server action валидирует данные ещё раз.
 - Формы — `useActionState` + server action; ошибки полей и общие ошибки возвращаются в состоянии действия и рисуются через `FieldError`/`Alert`. Ошибку, относящуюся к конкретному полю (например, занятый e-mail — 409 от бэкенда), возвращай в `fieldErrors`, а не общим сообщением: она должна стоять под полем и говорить, что делать дальше.
 - У `Form` из HeroUI выставляется `validationBehavior="aria"`, а `isInvalid`/`FieldError` управляются вручную. Причина: `FieldError` из HeroUI всегда передаёт свои `children` в react-aria, поэтому стандартные сообщения нативной валидации не отображаются, а react-aria при этом гасит браузерную подсказку — пользователь не видит ничего. Отправку невалидной формы блокирует `onSubmit`.
