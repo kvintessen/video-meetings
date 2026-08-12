@@ -54,4 +54,8 @@ export class PrismaFilesRepository implements FilesRepository {
 
     return files.map(toDomain);
   }
+
+  async delete(id: string): Promise<void> {
+    await this.prisma.meetingFile.delete({ where: { id } });
+  }
 }

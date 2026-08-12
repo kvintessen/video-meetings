@@ -3,6 +3,7 @@ import { CqrsModule } from '@nestjs/cqrs';
 import { AuthModule } from '../auth/auth.module';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { MEETINGS_COMMAND_HANDLERS } from './commands';
+import { MeetingOrganizerGuard } from './guards/meeting-organizer.guard';
 import { MeetingParticipantGuard } from './guards/meeting-participant.guard';
 import { MEETINGS_REPOSITORY } from './meetings.repository';
 import { MeetingsController } from './meetings.controller';
@@ -26,13 +27,18 @@ import { MEETINGS_QUERY_HANDLERS } from './queries';
     // импортированному в этом модуле JwtModule (реэкспортирован AuthModule).
     JwtAuthGuard,
     MeetingParticipantGuard,
+    MeetingOrganizerGuard,
     ...MEETINGS_COMMAND_HANDLERS,
     ...MEETINGS_QUERY_HANDLERS,
   ],
-  // MeetingParticipantGuard и MEETINGS_REPOSITORY — за FilesModule: маршруты
-  // meetings/:meetingId/files переиспользуют guard участия этого модуля,
-  // тем же способом, каким MeetingsModule сам переобъявляет JwtAuthGuard
-  // из AuthModule (см. комментарий выше).
-  exports: [MeetingParticipantGuard, MEETINGS_REPOSITORY],
+  // MeetingParticipantGuard, MeetingOrganizerGuard и MEETINGS_REPOSITORY — за
+  // FilesModule: маршруты meetings/:meetingId/files переиспользуют guard'ы
+  // этого модуля, тем же способом, каким MeetingsModule сам переобъявляет
+  // JwtAuthGuard из AuthModule (см. комментарий выше).
+  exports: [
+    MeetingParticipantGuard,
+    MeetingOrganizerGuard,
+    MEETINGS_REPOSITORY,
+  ],
 })
 export class MeetingsModule {}

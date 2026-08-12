@@ -500,4 +500,175 @@ describe('Files (e2e)', () => {
         .expect(404);
     });
   });
+
+  describe(`DELETE ${MEETINGS_URL}/:meetingId/files/:fileId`, () => {
+    it('возвращает 204, удаляет запись из базы и файл с диска, если вызывающий — организатор', async () => {
+      const organizer = await registerUser();
+      const meetingId = await createMeeting(organizer.accessToken);
+
+      const upload = await uploadFile(
+        organizer.accessToken,
+        meetingId,
+        'ATTACHMENT',
+        {
+          buffer: Buffer.from('content'),
+          filename: 'notes.pdf',
+          contentType: 'application/pdf',
+        },
+      ).expect(201);
+      const fileId = (upload.body as { id: string }).id;
+      const stored = await prisma.meetingFile.findUniqueOrThrow({
+        where: { id: fileId },
+      });
+      const storedPath = path.join(storageDir, stored.storagePath);
+      await expect(fs.access(storedPath)).resolves.toBeUndefined();
+
+      await request(app.getHttpServer())
+        .delete(`${MEETINGS_URL}/${meetingId}/files/${fileId}`)
+        .set('Authorization', `Bearer ${organizer.accessToken}`)
+        .expect(204);
+
+      await expect(
+        prisma.meetingFile.findUnique({ where: { id: fileId } }),
+      ).resolves.toBeNull();
+      await expect(fs.access(storedPath)).rejects.toThrow();
+
+      const listResponse = await request(app.getHttpServer())
+        .get(`${MEETINGS_URL}/${meetingId}/files`)
+        .set('Authorization', `Bearer ${organizer.accessToken}`)
+        .expect(200);
+      expect(listResponse.body).toEqual([]);
+    });
+
+    it('возвращает 403 и не удаляет файл, когда вызывающий — участник, но не организатор', async () => {
+      const organizer = await registerUser();
+      const participant = await registerUser();
+      const meetingId = await createMeeting(organizer.accessToken);
+
+      await request(app.getHttpServer())
+        .post(`${MEETINGS_URL}/${meetingId}/participants`)
+        .set('Authorization', `Bearer ${organizer.accessToken}`)
+        .send({ email: participant.email })
+        .expect(201);
+
+      const upload = await uploadFile(
+        organizer.accessToken,
+        meetingId,
+        'ATTACHMENT',
+        {
+          buffer: Buffer.from('content'),
+          filename: 'notes.pdf',
+          contentType: 'application/pdf',
+        },
+      ).expect(201);
+      const fileId = (upload.body as { id: string }).id;
+
+      await request(app.getHttpServer())
+        .delete(`${MEETINGS_URL}/${meetingId}/files/${fileId}`)
+        .set('Authorization', `Bearer ${participant.accessToken}`)
+        .expect(403);
+
+      await expect(
+        prisma.meetingFile.findUnique({ where: { id: fileId } }),
+      ).resolves.not.toBeNull();
+    });
+
+    it('возвращает 403 и не удаляет файл, когда вызывающий не участник встречи', async () => {
+      const organizer = await registerUser();
+      const outsider = await registerUser();
+      const meetingId = await createMeeting(organizer.accessToken);
+
+      const upload = await uploadFile(
+        organizer.accessToken,
+        meetingId,
+        'ATTACHMENT',
+        {
+          buffer: Buffer.from('content'),
+          filename: 'notes.pdf',
+          contentType: 'application/pdf',
+        },
+      ).expect(201);
+      const fileId = (upload.body as { id: string }).id;
+
+      await request(app.getHttpServer())
+        .delete(`${MEETINGS_URL}/${meetingId}/files/${fileId}`)
+        .set('Authorization', `Bearer ${outsider.accessToken}`)
+        .expect(403);
+
+      await expect(
+        prisma.meetingFile.findUnique({ where: { id: fileId } }),
+      ).resolves.not.toBeNull();
+    });
+
+    it('возвращает 401 без токена', async () => {
+      const organizer = await registerUser();
+      const meetingId = await createMeeting(organizer.accessToken);
+
+      const upload = await uploadFile(
+        organizer.accessToken,
+        meetingId,
+        'ATTACHMENT',
+        {
+          buffer: Buffer.from('content'),
+          filename: 'notes.pdf',
+          contentType: 'application/pdf',
+        },
+      ).expect(201);
+      const fileId = (upload.body as { id: string }).id;
+
+      await request(app.getHttpServer())
+        .delete(`${MEETINGS_URL}/${meetingId}/files/${fileId}`)
+        .expect(401);
+    });
+
+    it('возвращает 404 для несуществующего файла', async () => {
+      const organizer = await registerUser();
+      const meetingId = await createMeeting(organizer.accessToken);
+
+      await request(app.getHttpServer())
+        .delete(
+          `${MEETINGS_URL}/${meetingId}/files/00000000-0000-4000-8000-000000000000`,
+        )
+        .set('Authorization', `Bearer ${organizer.accessToken}`)
+        .expect(404);
+    });
+
+    it('возвращает 404 для несуществующей встречи', async () => {
+      const organizer = await registerUser();
+
+      await request(app.getHttpServer())
+        .delete(
+          `${MEETINGS_URL}/00000000-0000-4000-8000-000000000000/files/00000000-0000-4000-8000-000000000000`,
+        )
+        .set('Authorization', `Bearer ${organizer.accessToken}`)
+        .expect(404);
+    });
+
+    it('возвращает 404, если файл принадлежит другой встрече', async () => {
+      const organizer = await registerUser();
+      const meetingId1 = await createMeeting(organizer.accessToken);
+      const meetingId2 = await createMeeting(organizer.accessToken);
+
+      const upload = await uploadFile(
+        organizer.accessToken,
+        meetingId1,
+        'ATTACHMENT',
+        {
+          buffer: Buffer.from('content'),
+          filename: 'notes.pdf',
+          contentType: 'application/pdf',
+        },
+      ).expect(201);
+      const fileId = (upload.body as { id: string }).id;
+
+      await request(app.getHttpServer())
+        .delete(`${MEETINGS_URL}/${meetingId2}/files/${fileId}`)
+        .set('Authorization', `Bearer ${organizer.accessToken}`)
+        .expect(404);
+
+      await expect(
+        prisma.meetingFile.findUnique({ where: { id: fileId } }),
+      ).resolves.not.toBeNull();
+    });
+  });
 });

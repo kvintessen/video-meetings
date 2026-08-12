@@ -188,11 +188,15 @@ src/meetings/
 │   ├── get-meeting.query.ts / .handler.ts — встреча + список участников
 │   └── index.ts                     — MEETINGS_QUERY_HANDLERS
 ├── guards/
-│   └── meeting-participant.guard.ts — MeetingParticipantGuard: 404, если встречи
-│                                       нет, 403, если текущий пользователь (из
-│                                       request.user, положенного JwtAuthGuard'ом) —
-│                                       не MeetingParticipant этой встречи; читает
-│                                       :meetingId из params
+│   ├── meeting-participant.guard.ts — MeetingParticipantGuard: 404, если встречи
+│   │                                   нет, 403, если текущий пользователь (из
+│   │                                   request.user, положенного JwtAuthGuard'ом) —
+│   │                                   не MeetingParticipant этой встречи; читает
+│   │                                   :meetingId из params
+│   └── meeting-organizer.guard.ts   — MeetingOrganizerGuard: та же проверка 404,
+│                                       но 403, если пользователь не Meeting.organizerId
+│                                       (строже MeetingParticipantGuard); используется
+│                                       в Фазе 4 на DELETE .../files/:fileId
 └── dto/                              — CreateMeetingDto (title), AddParticipantDto
                                         (email, та же нормализация trim+lowercase,
                                         что у AuthCredentialsDto), MeetingResponse +
@@ -201,8 +205,8 @@ src/meetings/
 
 Правила:
 
-- `MeetingParticipantGuard` переиспользуемый: применяется на любом маршруте с `:meetingId` в пути, где доступ должен быть ограничен участниками встречи (использован в Фазе 1 на `GET /meetings/:meetingId` и `POST /meetings/:meetingId/participants`; в Фазе 2 — на `POST /meetings/:meetingId/files`, см. ниже). Всегда идёт вторым после `JwtAuthGuard` в `@UseGuards(...)`: читает `request.user`, положенный им. `MeetingsModule` экспортирует и `MeetingParticipantGuard`, и `MEETINGS_REPOSITORY` (нужен для конструирования guard'а вне модуля) — `FilesModule` импортирует `MeetingsModule` и переобъявляет guard в своих `providers`, тем же способом, каким `MeetingsModule` сам переобъявляет `JwtAuthGuard` из `AuthModule`.
-- Организатор встречи не выделен отдельной ролью на уровне guard'ов Фазы 1 — `Meeting.organizerId` используется для этого только в Фазе 4 (удаление файла).
+- `MeetingParticipantGuard` переиспользуемый: применяется на любом маршруте с `:meetingId` в пути, где доступ должен быть ограничен участниками встречи (использован в Фазе 1 на `GET /meetings/:meetingId` и `POST /meetings/:meetingId/participants`; в Фазе 2 — на `POST /meetings/:meetingId/files`, см. ниже). Всегда идёт вторым после `JwtAuthGuard` в `@UseGuards(...)`: читает `request.user`, положенный им. `MeetingsModule` экспортирует и `MeetingParticipantGuard`, и `MeetingOrganizerGuard`, и `MEETINGS_REPOSITORY` (нужен для конструирования guard'ов вне модуля) — `FilesModule` импортирует `MeetingsModule` и переобъявляет их в своих `providers`, тем же способом, каким `MeetingsModule` сам переобъявляет `JwtAuthGuard` из `AuthModule`.
+- `MeetingOrganizerGuard` (Фаза 4) — ownership-guard: пропускает только `Meeting.organizerId`, а не любого участника. Используется вместо `MeetingParticipantGuard` (не вместе с ним — организатор всегда участник) там, где операция должна быть доступна только создателю встречи: `DELETE /meetings/:meetingId/files/:fileId`.
 
 Контракт HTTP (все маршруты требуют `JwtAuthGuard`; `:meetingId`-маршруты — дополнительно `MeetingParticipantGuard`):
 
@@ -214,18 +218,20 @@ src/meetings/
 ### Файлы встречи (CQRS)
 
 `files` — CQRS-модуль файлов встречи: загрузка (Фаза 2), список и скачивание содержимого
-(Фаза 3 плана `docs/plan-meeting-file-upload-and-display.md`). В отличие от `auth`/`users`,
-`files` **напрямую импортирует** `MeetingsModule` (не через шину CQRS) — маршруты
-`meetings/:meetingId/files*` неотделимы от домена встреч и переиспользуют его
-`MeetingParticipantGuard`, как описано выше.
+(Фаза 3), удаление (Фаза 4) — план `docs/plan-meeting-file-upload-and-display.md`. В
+отличие от `auth`/`users`, `files` **напрямую импортирует** `MeetingsModule` (не через
+шину CQRS) — маршруты `meetings/:meetingId/files*` неотделимы от домена встреч и
+переиспользуют его `MeetingParticipantGuard`/`MeetingOrganizerGuard`, как описано выше.
 
 ```
 src/files/
 ├── files.module.ts             — CqrsModule, AuthModule, MeetingsModule, провайдер
 │                                  FILES_REPOSITORY (Prisma), FILE_STORAGE (диск) + обработчики
 ├── files.controller.ts         — POST /meetings/:meetingId/files, GET .../files,
-│                                  GET .../files/:fileId (стриминг через StreamableFile)
-├── files.repository.ts         — интерфейс FilesRepository, токен FILES_REPOSITORY,
+│                                  GET .../files/:fileId (стриминг через StreamableFile),
+│                                  DELETE .../files/:fileId
+├── files.repository.ts         — интерфейс FilesRepository (create/findByIdForMeeting/
+│                                  findByMeetingId/delete), токен FILES_REPOSITORY,
 │                                  доменные MeetingFile/MeetingFileCategory
 ├── prisma-files.repository.ts
 ├── meeting-files.config.ts     — MeetingFilesConfigService: каталог хранения (абсолютный
@@ -247,6 +253,12 @@ src/files/
 │   │                                 против списка для category, при отклонении удаляет
 │   │                                 файл через FileStorage и бросает 400, иначе сохраняет
 │   │                                 метаданные
+│   ├── delete-meeting-file.command.ts / .handler.ts — находит файл через
+│   │                                 findByIdForMeeting (404, если его нет или он
+│   │                                 принадлежит другой встрече), удаляет запись из
+│   │                                 базы, затем файл с диска через FileStorage;
+│   │                                 проверка организатора — на уровне
+│   │                                 MeetingOrganizerGuard в контроллере, не здесь
 │   └── index.ts                     — FILES_COMMAND_HANDLERS
 ├── queries/
 │   ├── list-meeting-files.query.ts / .handler.ts — файлы встречи, отсортированные
@@ -270,11 +282,12 @@ src/files/
 - `storagePath` в БД — сгенерированный `crypto.randomUUID()` (без расширения), не `originalname` — закрывает path traversal через имя файла один ходом. Абсолютный путь всегда собирается через `MeetingFilesConfigService.storageDir` + `storagePath`, никогда не хранится целиком в БД — это позволяет переносить каталог хранения, не трогая записи.
 - `GET .../files/:fileId` отдаёт файл через `StreamableFile` (`@nestjs/common`): контроллер выставляет заголовки (`Content-Type` из `mimeType`, `Content-Disposition` — `attachment` с ASCII-fallback `filename` и `filename*=UTF-8''...` для не-ASCII имён, `Content-Length` из `sizeBytes`) на `@Res({ passthrough: true })` до возврата `StreamableFile` — Nest уважает уже выставленный `Content-Type` и не подставляет `application/octet-stream` по умолчанию.
 
-Контракт HTTP (все маршруты требуют `JwtAuthGuard`, `MeetingParticipantGuard`):
+Контракт HTTP (все маршруты требуют `JwtAuthGuard`; `POST`/`GET` — дополнительно `MeetingParticipantGuard`, `DELETE .../files/:fileId` — `MeetingOrganizerGuard` вместо него):
 
 - `POST /meetings/:meetingId/files?category=RECORDING|ATTACHMENT` → `multipart/form-data`, поле `file`; `201` + `MeetingFileResponse`; `400` при отсутствии файла, невалидной `category` или неподдерживаемом для категории mime-типе; `413` при превышении `MEETING_FILE_MAX_SIZE_BYTES`; `403`, если вызывающий не участник встречи; `404`, если встречи нет.
 - `GET /meetings/:meetingId/files` → `200` + `MeetingFileResponse[]` (может быть пустым); `403`/`404` как выше.
 - `GET /meetings/:meetingId/files/:fileId` → `200` + бинарное содержимое файла с заголовками `Content-Type`/`Content-Disposition`/`Content-Length`; `403`, если вызывающий не участник встречи `:meetingId`; `404`, если встречи нет, файла с таким id нет, либо он принадлежит другой встрече.
+- `DELETE /meetings/:meetingId/files/:fileId` → `204` без тела, удаляет запись из базы и файл с диска; `403`, если вызывающий — не организатор встречи (в т.ч. участник-не-организатор); `404`, если встречи нет, файла с таким id нет, либо он принадлежит другой встрече.
 - `MeetingFileResponse` = `{ id, meetingId, uploadedById, category, originalName, mimeType, sizeBytes, createdAt }` (без `storagePath`).
 - Переменные окружения: `MEETING_FILES_STORAGE_DIR`, `MEETING_FILE_MAX_SIZE_BYTES`, `MEETING_FILE_ALLOWED_RECORDING_MIME_TYPES`, `MEETING_FILE_ALLOWED_ATTACHMENT_MIME_TYPES` (списки через запятую) — заданы в `.env`/`.env.example`/`.env.test` и в `docker-compose.yml` (сервис `api`). Каталог хранения в Docker — именованный volume `meeting_files`, примонтированный поверх `apps/api/storage/meeting-files` внутри бинд-маунта репозитория (см. корневой `CLAUDE.md`, раздел «Docker») — без него бинарные пользовательские файлы писались бы прямо в рабочее дерево на хосте.
 
