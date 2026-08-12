@@ -35,8 +35,13 @@ export class PrismaFilesRepository implements FilesRepository {
     return toDomain(file);
   }
 
-  async findById(id: string): Promise<MeetingFile | null> {
-    const file = await this.prisma.meetingFile.findUnique({ where: { id } });
+  async findByIdForMeeting(
+    meetingId: string,
+    id: string,
+  ): Promise<MeetingFile | null> {
+    const file = await this.prisma.meetingFile.findFirst({
+      where: { id, meetingId },
+    });
 
     return file ? toDomain(file) : null;
   }

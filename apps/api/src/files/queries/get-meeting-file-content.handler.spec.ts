@@ -18,8 +18,15 @@ describe('GetMeetingFileContentHandler', () => {
 
   const createHandler = (foundFile: MeetingFile | null) => {
     const stream = {};
-    const files = { findById: jest.fn().mockResolvedValue(foundFile) };
-    const storage = { createReadStream: jest.fn().mockReturnValue(stream) };
+    const files = {
+      create: jest.fn(),
+      findByMeetingId: jest.fn(),
+      findByIdForMeeting: jest.fn().mockResolvedValue(foundFile),
+    };
+    const storage = {
+      createReadStream: jest.fn().mockReturnValue(stream),
+      remove: jest.fn(),
+    };
 
     const handler = new GetMeetingFileContentHandler(files, storage);
 
@@ -27,31 +34,27 @@ describe('GetMeetingFileContentHandler', () => {
   };
 
   it('возвращает файл и поток на чтение, если файл принадлежит встрече', async () => {
-    const { handler, storage, stream } = createHandler(savedFile);
+    const { handler, files, storage, stream } = createHandler(savedFile);
 
     const result = await handler.execute(
       new GetMeetingFileContentQuery('meeting-1', 'file-1'),
     );
 
     expect(result).toEqual({ file: savedFile, stream });
+    expect(files.findByIdForMeeting).toHaveBeenCalledWith(
+      'meeting-1',
+      'file-1',
+    );
     expect(storage.createReadStream).toHaveBeenCalledWith(
       savedFile.storagePath,
     );
   });
 
-  it('бросает 404, если файла с таким id нет', async () => {
+  it('бросает 404, если файла с таким id нет (в т.ч. если он принадлежит другой встрече)', async () => {
     const { handler } = createHandler(null);
 
     await expect(
       handler.execute(new GetMeetingFileContentQuery('meeting-1', 'file-1')),
-    ).rejects.toBeInstanceOf(NotFoundException);
-  });
-
-  it('бросает 404, если файл принадлежит другой встрече', async () => {
-    const { handler } = createHandler(savedFile);
-
-    await expect(
-      handler.execute(new GetMeetingFileContentQuery('meeting-2', 'file-1')),
     ).rejects.toBeInstanceOf(NotFoundException);
   });
 });

@@ -24,8 +24,15 @@ describe('UploadMeetingFileHandler', () => {
   };
 
   const createHandler = (allowedMimeTypes: string[]) => {
-    const files = { create: jest.fn().mockResolvedValue(savedFile) };
-    const storage = { remove: jest.fn().mockResolvedValue(undefined) };
+    const files = {
+      create: jest.fn().mockResolvedValue(savedFile),
+      findByIdForMeeting: jest.fn(),
+      findByMeetingId: jest.fn(),
+    };
+    const storage = {
+      remove: jest.fn().mockResolvedValue(undefined),
+      createReadStream: jest.fn(),
+    };
     const filesConfig = {
       getAllowedMimeTypes: jest.fn(() => allowedMimeTypes),
     };

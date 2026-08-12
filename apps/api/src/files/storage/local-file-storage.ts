@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { createReadStream, promises as fs } from 'node:fs';
 import path from 'node:path';
+import { Readable } from 'node:stream';
 import { MeetingFilesConfigService } from '../meeting-files.config';
 import { FileStorage } from './file-storage';
 
@@ -22,7 +23,7 @@ export class LocalFileStorage implements FileStorage {
     }
   }
 
-  createReadStream(storagePath: string): NodeJS.ReadableStream {
+  createReadStream(storagePath: string): Readable {
     return createReadStream(
       path.join(this.filesConfig.storageDir, storagePath),
     );

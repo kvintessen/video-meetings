@@ -18,7 +18,11 @@ describe('ListMeetingFilesHandler', () => {
   ];
 
   it('возвращает файлы встречи из репозитория', async () => {
-    const files = { findByMeetingId: jest.fn().mockResolvedValue(savedFiles) };
+    const files = {
+      create: jest.fn(),
+      findByIdForMeeting: jest.fn(),
+      findByMeetingId: jest.fn().mockResolvedValue(savedFiles),
+    };
     const handler = new ListMeetingFilesHandler(files);
 
     const result = await handler.execute(

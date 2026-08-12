@@ -22,9 +22,9 @@ export class GetMeetingFileContentHandler implements IQueryHandler<GetMeetingFil
     meetingId,
     fileId,
   }: GetMeetingFileContentQuery): Promise<MeetingFileContent> {
-    const file = await this.files.findById(fileId);
+    const file = await this.files.findByIdForMeeting(meetingId, fileId);
 
-    if (!file || file.meetingId !== meetingId) {
+    if (!file) {
       throw new NotFoundException('Файл не найден');
     }
 

@@ -30,12 +30,17 @@ import { GetMeetingFileContentQuery, ListMeetingFilesQuery } from './queries';
 
 /**
  * `filename*` (RFC 5987) покрывает не-ASCII имена для современных браузеров;
- * `filename` — ASCII-fallback (непечатаемые/не-ASCII символы и кавычки
- * заменяются, чтобы не сломать синтаксис заголовка).
+ * `filename` — ASCII-fallback (непечатаемые/не-ASCII символы заменяются,
+ * кавычки — на одинарные, обратный слеш экранируется как `\\` — иначе он
+ * читается как quoted-pair и "съедает" следующий символ заголовка, включая
+ * закрывающую кавычку, по грамматике RFC 6266 quoted-string).
  */
 function buildContentDisposition(originalName: string): string {
   const asciiFallback =
-    originalName.replace(/[^\x20-\x7E]/g, '_').replace(/"/g, "'") || 'file';
+    originalName
+      .replace(/[^\x20-\x7E]/g, '_')
+      .replace(/"/g, "'")
+      .replace(/\\/g, '\\\\') || 'file';
 
   return `attachment; filename="${asciiFallback}"; filename*=UTF-8''${encodeURIComponent(originalName)}`;
 }
@@ -74,6 +79,17 @@ export class FilesController {
       'Content-Type': file.mimeType,
       'Content-Disposition': buildContentDisposition(file.originalName),
       'Content-Length': String(file.sizeBytes),
+    });
+
+    // Node's `stream.pipe(response)` (используется внутри StreamableFile) не
+    // уничтожает источник, если клиент обрывает соединение раньше, чем поток
+    // дочитан, — иначе при большом количестве прерванных скачиваний утекают
+    // файловые дескрипторы. `destroy()` после штатного завершения безопасен
+    // (no-op на уже закрытом потоке).
+    res.once('close', () => {
+      if (!stream.destroyed) {
+        stream.destroy();
+      }
     });
 
     return new StreamableFile(stream);
