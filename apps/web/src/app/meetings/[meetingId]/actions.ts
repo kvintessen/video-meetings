@@ -29,7 +29,7 @@ export type GetUploadTokenResult =
 
 /**
  * Вызывается напрямую перед стартом загрузки (не пропом из `page.tsx`) —
- * upload-токен короткоживущий, см. `docs/research-scoped-file-upload-token.md`.
+ * upload-токен короткоживущий.
  */
 export async function getUploadTokenAction(
   meetingId: string,

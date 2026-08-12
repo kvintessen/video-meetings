@@ -13,7 +13,7 @@ const DEFAULT_UPLOAD_TOKEN_EXPIRES_IN = '5m';
 /**
  * Выдача scoped upload-токена: короткоживущий JWT с правом только на загрузку
  * файла в конкретную встречу. Такой токен, в отличие от access-токена,
- * пересекает границу сервер→браузер (см. docs/prd-scoped-file-upload-token.md).
+ * пересекает границу сервер→браузер.
  */
 @Injectable()
 export class UploadTokenService {
