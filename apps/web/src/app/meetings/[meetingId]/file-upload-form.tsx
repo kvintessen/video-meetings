@@ -19,16 +19,10 @@ import {
   uploadMeetingFile,
 } from '@/lib/meeting-file-upload';
 import type { MeetingFileCategory } from '@/lib/meeting-detail';
+import { getUploadTokenAction } from './actions';
 
 interface FileUploadFormProps {
   meetingId: string;
-  /**
-   * Access-токен передаётся с сервера в клиентский компонент осознанно:
-   * загрузка идёт прямым запросом браузер→API (см. `src/lib/meeting-file-upload.ts`),
-   * а не через server action, — иначе прогресс отследить нечем. Токен и так
-   * короткоживущий (см. `ACCESS_TOKEN_MAX_AGE_SECONDS` в `src/lib/access-token.ts`).
-   */
-  accessToken: string;
 }
 
 type DragState = 'idle' | 'over-valid' | 'over-invalid';
@@ -40,10 +34,7 @@ type DragState = 'idle' | 'over-valid' | 'over-invalid';
  * обновляет список файлов на странице через `router.refresh()` — тот же
  * паттерн, что у `delete-file-button.tsx`.
  */
-export function FileUploadForm({
-  meetingId,
-  accessToken,
-}: FileUploadFormProps) {
+export function FileUploadForm({ meetingId }: FileUploadFormProps) {
   const router = useRouter();
   const inputRef = useRef<HTMLInputElement>(null);
   const dragCounter = useRef(0);
@@ -61,7 +52,7 @@ export function FileUploadForm({
     }
   };
 
-  const handleFile = (file: File) => {
+  const handleFile = async (file: File) => {
     setError(null);
 
     const clientIssue = getClientFileIssue(file, category);
@@ -75,11 +66,22 @@ export function FileUploadForm({
     setProgress(0);
     setFileName(file.name);
 
+    // Запрашиваем токен непосредственно перед загрузкой, а не держим его
+    // пропом со страницы — он короткоживущий (см.
+    // docs/research-scoped-file-upload-token.md).
+    const tokenResult = await getUploadTokenAction(meetingId);
+
+    if (!tokenResult.ok) {
+      setUploading(false);
+      setError(tokenResult.message);
+      return;
+    }
+
     uploadMeetingFile({
       meetingId,
       category,
       file,
-      accessToken,
+      uploadToken: tokenResult.uploadToken,
       onProgress: setProgress,
     })
       .then((result) => {

@@ -82,8 +82,12 @@ async function request<T>({
   return { ok: true, data: (await response.json()) as T };
 }
 
-export function apiPost<T>(path: string, body: unknown): Promise<ApiResult<T>> {
-  return request<T>({ method: 'POST', path, body });
+export function apiPost<T>(
+  path: string,
+  body: unknown,
+  accessToken?: string,
+): Promise<ApiResult<T>> {
+  return request<T>({ method: 'POST', path, body, accessToken });
 }
 
 export function apiGet<T>(
