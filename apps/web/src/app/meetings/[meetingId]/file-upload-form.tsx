@@ -67,8 +67,7 @@ export function FileUploadForm({ meetingId }: FileUploadFormProps) {
     setFileName(file.name);
 
     // Запрашиваем токен непосредственно перед загрузкой, а не держим его
-    // пропом со страницы — он короткоживущий (см.
-    // docs/research-scoped-file-upload-token.md).
+    // пропом со страницы — он короткоживущий.
     const tokenResult = await getUploadTokenAction(meetingId);
 
     if (!tokenResult.ok) {
