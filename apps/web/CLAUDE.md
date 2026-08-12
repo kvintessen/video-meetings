@@ -1,12 +1,6 @@
-@AGENTS.md
-
 # CLAUDE.md — apps/web
 
 Next.js фронтенд (App Router, React 19, TypeScript). Часть монорепозитория — общие сведения см. в корневом `CLAUDE.md`.
-
-## Важно
-
-Строка `@AGENTS.md` выше подключает `apps/web/AGENTS.md` — файл, который перегенерируется командой `next dev` и предупреждает, что используемая версия Next.js может ломать привычные API/конвенции. Перед правками читай актуальный гайд в `node_modules/next/dist/docs/` и не удаляй импорт `@AGENTS.md` из этого файла.
 
 ## Структура
 
@@ -14,39 +8,30 @@ Next.js фронтенд (App Router, React 19, TypeScript). Часть моно
 apps/web/
 ├── src/
 │   ├── app/            — App Router: layout.tsx, page.tsx (главная — гость/авторизован),
-│   │                     providers.tsx, globals.css, icons.tsx (общие иконки),
-│   │                     auth-layout.tsx (обвязка страниц входа/регистрации),
-│   │                     guest-cta.tsx (клиентские CTA-кнопки гостя, роутинг через onPress),
-│   │                     logout-action.ts (server action выхода)
-│   │   ├── auth/        — маршруты с префиксом /auth
-│   │   │   ├── login/   — страница входа: page.tsx, login-form.tsx (клиент), actions.ts
-│   │   │   └── register/ — страница регистрации: page.tsx, register-form.tsx (клиент),
-│   │   │                   actions.ts (server action)
-│   │   └── meetings/[meetingId]/ — страница встречи (Фаза 5): page.tsx (серверный
-│   │       компонент — GetMeeting + ListMeetingFiles, редирект неаутентифицированных
-│   │       на /auth/login, состояния «нет доступа»/«не найдена»),
-│   │       meeting-file-list.tsx (список файлов: имя, тип, размер, автор, дата,
-│   │       скачивание; пустое состояние), delete-file-button.tsx (клиент — AlertDialog
-│   │       с подтверждением, виден только организатору, после успеха router.refresh()),
-│   │       file-upload-form.tsx (Фаза 6, клиент — область drag-and-drop с
-│   │       fallback-диалогом выбора файла, выбор категории RECORDING/ATTACHMENT,
-│   │       индикатор прогресса, инлайн-ошибки; см. «Загрузка файлов» ниже),
-│   │       actions.ts (server action deleteMeetingFileAction),
-│   │       files/[fileId]/route.ts (Route Handler — стримит бинарное содержимое файла
-│   │       от бэкенда в браузер, см. «Работа с API» ниже)
-│   └── lib/            — код без привязки к маршруту: api.ts (запросы к бэкенду:
-│                          apiPost/apiGet/apiDelete + apiUrl), access-token.ts (cookie
-│                          с JWT, getAccessToken/getSession), auth-credentials.ts
-│                          (валидация), meetings.ts (заглушка данных для главной),
-│                          meeting-detail.ts (клиенты GetMeeting/ListMeetingFiles/
-│                          DeleteMeetingFile — реальные данные, не заглушка),
-│                          meeting-file-upload.ts (Фаза 6 — прямая загрузка файла
-│                          браузер→API через XMLHttpRequest, см. «Загрузка файлов»)
-├── public/            — статические файлы
+│   │                     providers.tsx, globals.css, icons.tsx, auth-layout.tsx (обвязка
+│   │                     страниц входа/регистрации), guest-cta.tsx (клиентские CTA
+│   │                     гостя, роутинг через onPress), logout-action.ts
+│   │   ├── auth/login/, auth/register/  — page.tsx + клиентская форма + actions.ts
+│   │   └── meetings/[meetingId]/ — page.tsx (серверный компонент: GetMeeting +
+│   │       ListMeetingFiles, редирект неаутентифицированных на /auth/login, состояния
+│   │       «нет доступа»/«не найдена»), meeting-file-list.tsx (имя, тип, размер, автор,
+│   │       дата, скачивание), delete-file-button.tsx (клиент, AlertDialog, только у
+│   │       организатора, router.refresh() после успеха), file-upload-form.tsx (клиент,
+│   │       drag-and-drop + fallback-диалог, категория RECORDING/ATTACHMENT, прогресс —
+│   │       см. «Загрузка файлов»), actions.ts (deleteMeetingFileAction),
+│   │       files/[fileId]/route.ts (Route Handler — стримит файл от бэкенда, см.
+│   │       «Работа с API»)
+│   └── lib/            — api.ts (apiPost/apiGet/apiDelete/apiUrl), access-token.ts
+│                          (cookie с JWT, getAccessToken/getSession), auth-credentials.ts
+│                          (валидация), meetings.ts (заглушка для главной),
+│                          meeting-detail.ts (реальные GetMeeting/ListMeetingFiles/
+│                          DeleteMeetingFile), meeting-file-upload.ts (прямая загрузка
+│                          браузер→API через XMLHttpRequest)
+├── public/
 ├── next.config.ts
-├── postcss.config.mjs — плагин @tailwindcss/postcss (Tailwind CSS v4)
+├── postcss.config.mjs — @tailwindcss/postcss (Tailwind CSS v4)
 ├── eslint.config.mjs  — eslint-config-next (core-web-vitals + typescript)
-└── tsconfig.json      — алиас "@/*" -> "./src/*"
+└── tsconfig.json       — алиас "@/*" -> "./src/*"
 ```
 
 ## Команды (внутри apps/web)
@@ -59,74 +44,65 @@ npm run lint     # eslint
 npm run format   # prettier --write "src/**/*.{ts,tsx}"
 ```
 
-Из корня репозитория те же действия доступны как `npm run dev:web`, `npm run build:web`, `npm run lint:web`, `npm run format:web`.
+Из корня — те же действия как `dev:web`, `build:web`, `lint:web`, `format:web`.
 
 ## Соглашения
 
-- TypeScript strict mode включён — не отключать проверки точечными `any`/`@ts-ignore` без необходимости.
+- TypeScript strict — не глуши проверки точечными `any`/`@ts-ignore`.
 - Импорты из `src` — через алиас `@/*`.
-- UI-библиотека — **HeroUI v3** (`@heroui/react` + `@heroui/styles`) поверх Tailwind CSS v4 и React Aria.
-  - Провайдер HeroUI не нужен (это отличие v3 от v2) — компоненты работают сами по себе.
-  - Компоненты составные: `Card.Header`, `Card.Title`, `Card.Content` и т.п. — плоских пропов вида `<Card title="..." />` в v3 нет.
-  - Обработчик нажатия — `onPress`, а не `onClick`.
-  - Варианты семантические (`primary`, `secondary`, `tertiary`, `danger`, `ghost`, `outline`), а не «по цвету».
-  - Актуальная документация по компоненту: `https://heroui.com/docs/react/components/<component>.mdx`.
-- Стили — утилиты Tailwind CSS v4 и BEM-классы HeroUI. `src/app/globals.css` состоит из `@import '@heroui/styles'` (он же подтягивает сам Tailwind — отдельный `@import "tailwindcss"` не нужен), маппинга шрифтов через `@theme inline`, минимальных базовых стилей и точечных правок темы HeroUI. CSS Modules и CSS-in-JS в проекте не используются.
-  - Правки темы: полям ввода возвращена рамка (`--field-border-width`, `--field-border`). По умолчанию HeroUI рисует поля без рамки и отличает их от фона только заливкой `--field-background`, а она совпадает с `--surface` — внутри карточки `bg-surface` поле сливалось с ней полностью. Цвета подобраны с контрастом ≥3:1 к поверхности в обеих темах (WCAG 1.4.11).
-  - Правки темы: поле ввода приведено к шкале высот кнопок HeroUI (`min-h-11 md:min-h-10`). У кнопок высота зависит от breakpoint'а (на тач-экранах больше, на десктопе меньше), у поля была фиксированная 36px — на телефоне она не дотягивала до тач-таргета 44px, на десктопе поле было ниже соседней кнопки.
-  - Переопределения стилей HeroUI пиши в `@layer components` — из `@layer base` они до компонентов не дотянутся: слои объявлены как `theme, base, components, utilities`, а токены темы лежат в `theme`.
-- Тема — `next-themes` в `src/app/providers.tsx` (`attribute={['class', 'data-theme']}`, по умолчанию системная): HeroUI переключает палитру по классу `light`/`dark` на `<html>`. Поэтому на `<html>` стоит `suppressHydrationWarning`.
-- Там же `RouterProvider` из `@heroui/react` — без него компоненты HeroUI с `href` (`Link` и т.п.) перезагружают страницу вместо навигации Next.
-- Там же `Toast.Provider` из `@heroui/react` — рендерит очередь тостов; после этого `toast(...)`/`toast.success(...)` можно вызывать из любого клиентского компонента без собственного провайдера (используется, например, в `delete-file-button.tsx` после удаления файла).
+- UI — **HeroUI v3** (`@heroui/react`+`@heroui/styles`) поверх Tailwind CSS v4 и React Aria: провайдер не нужен (отличие v3 от v2), компоненты составные (`Card.Header`/`Card.Title`, не плоские пропы вида `<Card title="..." />`), обработчик нажатия — `onPress`, не `onClick`, варианты семантические (`primary`/`secondary`/`danger`/`ghost`/`outline`), не «по цвету». Документация по компоненту: `heroui.com/docs/react/components/<component>.mdx`.
+- Стили — Tailwind-утилиты + BEM-классы HeroUI. `globals.css` = `@import '@heroui/styles'` (подтягивает и сам Tailwind) + маппинг шрифтов через `@theme inline` + точечные правки темы. CSS Modules/CSS-in-JS не используются.
+  - Полям ввода возвращена рамка (`--field-border-width/-border`): по умолчанию HeroUI отличает поле от фона только заливкой `--field-background`, а она совпадает с `--surface` — внутри карточки поле сливалось с фоном. Контраст ≥3:1 в обеих темах (WCAG 1.4.11).
+  - Высота поля приведена к шкале кнопок (`min-h-11 md:min-h-10`) — была фиксированная 36px: на телефоне не хватало до тач-таргета 44px, на десктопе поле было ниже соседней кнопки.
+  - Переопределения HeroUI — в `@layer components`, не `base` (слои: `theme, base, components, utilities`, токены темы — в `theme`).
+- Тема — `next-themes` в `providers.tsx` (`attribute={['class','data-theme']}`, системная по умолчанию) — HeroUI переключает палитру по классу `light`/`dark` на `<html>`, поэтому там `suppressHydrationWarning`. Там же `RouterProvider` из `@heroui/react` (иначе `href`-компоненты HeroUI перезагружают страницу вместо next-навигации) и `Toast.Provider` (после него `toast(...)`/`toast.success(...)` работает из любого клиентского компонента без своего провайдера, см. `delete-file-button.tsx`).
 
 ### Работа с API
 
-- Бэкенд вызывается **только с сервера** — из server actions и серверных компонентов через `src/lib/api.ts` (`apiPost`/`apiGet`/`apiDelete`, общий внутренний `request()`; `apiUrl(path)` — для мест, которым нужен сырой `fetch`, например стрим файла, см. ниже). Адрес берётся из переменной окружения `API_URL` (в docker-compose это `http://api:3000`): из браузера имя сервиса недоступно. На бэкенде включён CORS (`CORS_ORIGIN`, см. `apps/api/CLAUDE.md`) — это задел на будущие запросы прямо из браузера, сегодняшний серверный вызов в нём не нуждается. `apiGet`/`apiDelete` требуют `accessToken` (см. ниже) — они ходят на маршруты `meetings`/`files`, защищённые `JwtAuthGuard`.
-- Access-токен, который возвращает `POST /auth/register` и `POST /auth/login`, кладётся в httpOnly-cookie (`src/lib/access-token.ts`) — клиентский JS его не читает. Там же `getAccessToken()` — сырой токен для `Authorization: Bearer` заголовка к защищённым маршрутам, и `getSession()`: читает `{ userId, email }` из payload JWT (без проверки подписи — токен кладёт только наш сервер, а авторизацию запросов к API всё равно проверяет он сам) для приветствия на главной и для сравнения с `Meeting.organizerId` на странице встречи, и `clearAccessToken()` для выхода.
-- Страница встречи `src/app/meetings/[meetingId]/page.tsx` (Фаза 5, серверный компонент) — редиректит неаутентифицированных на `/auth/login` (`getAccessToken()` пуст или бэкенд ответил `401`), вызывает `getMeeting`/`getMeetingFiles` из `src/lib/meeting-detail.ts` (обёртки над `apiGet`), при `403`/`404` рендерит вместо страницы карточку-состояние («Нет доступа» / «Встреча не найдена»), при успехе — `meeting-file-list.tsx` (имя, тип, размер, автор — email резолвится по `uploadedById` через `meeting.participants`, дата, ссылка на скачивание). Организатор дополнительно видит `delete-file-button.tsx` (клиент, `AlertDialog` с подтверждением, server action `deleteMeetingFileAction` из `actions.ts`, после успеха — `toast.success(...)` и `router.refresh()`, чтобы серверный компонент перечитал список без отдельного клиентского состояния).
-- Скачивание файла идёт через собственный Route Handler `src/app/meetings/[meetingId]/files/[fileId]/route.ts`, а не напрямую на бэкенд: браузеру нужен обычный `href`, а бэкенд вызывается только с сервера (см. выше) — хендлер проксирует `GET .../files/:fileId`, добавляя `Authorization` из cookie, и стримит `Response.body` с оригинальными заголовками `Content-Type`/`Content-Disposition`/`Content-Length` дальше в браузер.
-- Загрузка файла (Фаза 6, `file-upload-form.tsx` + `src/lib/meeting-file-upload.ts`) — единственное исключение из правила «бэкенд вызывается только с сервера»: запрос уходит напрямую браузер→API через `XMLHttpRequest` (не `fetch`/server action — только `XMLHttpRequest.upload.onprogress` отдаёт прогресс загрузки). Для этого `page.tsx` передаёт `accessToken` клиентскому компоненту как проп — единственное место в проекте, где access-токен попадает в клиентский код, — а адрес бэкенда берётся из `NEXT_PUBLIC_API_URL` (доступен в браузере, в отличие от `API_URL` в `src/lib/api.ts`; порт хоста, а не имя docker-сервиса, см. `NEXT_PUBLIC_API_URL` в корневом `docker-compose.yml`). CORS на бэкенде (`CORS_ORIGIN`, см. apps/api/CLAUDE.md) уже настроен под этот сценарий. `meeting-file-upload.ts` также дублирует лимит размера и списки допустимых mime-типов по категориям (см. `MEETING_FILE_MAX_SIZE_BYTES`/`MEETING_FILE_ALLOWED_*_MIME_TYPES` в apps/api/CLAUDE.md) — только как подсказка в UI до отправки запроса (по `file.type`, который браузер определяет не всегда надёжно), не замена серверной проверки.
-- Правила валидации форм дублируют DTO бэкенда и живут в `src/lib/auth-credentials.ts`. Это подсказка в UI, а не замена серверной проверки: server action валидирует данные ещё раз.
-- Формы — `useActionState` + server action; ошибки полей и общие ошибки возвращаются в состоянии действия и рисуются через `FieldError`/`Alert`. Ошибку, относящуюся к конкретному полю (например, занятый e-mail — 409 от бэкенда), возвращай в `fieldErrors`, а не общим сообщением: она должна стоять под полем и говорить, что делать дальше.
-- У `Form` из HeroUI выставляется `validationBehavior="aria"`, а `isInvalid`/`FieldError` управляются вручную. Причина: `FieldError` из HeroUI всегда передаёт свои `children` в react-aria, поэтому стандартные сообщения нативной валидации не отображаются, а react-aria при этом гасит браузерную подсказку — пользователь не видит ничего. Отправку невалидной формы блокирует `onSubmit`.
-- Поля контролируемые, а server action вызывается из `onSubmit` вручную (`startTransition(() => formAction(formData))`), без `action={formAction}` на `Form`. С `action` React после ответа сбрасывает форму, react-aria следом обнуляет контролируемые значения — и введённый пароль пропадал бы вместе с ошибкой. Цена решения: форма не работает без JS.
-- Доступность форм: общие ошибки живут в постоянном контейнере с `role="alert"` (пустой прячется через `empty:hidden`), а после ответа с ошибкой фокус программно уводится на первое проблемное поле — иначе он остаётся на кнопке и скринридер о проблеме не сообщает. Экран успеха заменяет форму вместе с её заголовком и забирает фокус на свой `h1`.
-- У каждого поля есть постоянный `Description`: при ошибке HeroUI сам прячет его и ставит на то же место `FieldError`, поэтому строка сообщения занимает высоту всегда и форма не дёргается. Не заменяй `Description` условным рендером — вернётся скачок вёрстки.
-- Страницы для неавторизованных (`/auth/register`, `/auth/login`) проверяют сессию через `hasAccessToken()` и делают `redirect('/')`: вошедшему пользователю формы входа/регистрации не нужны. Обе используют общую обвязку `src/app/auth-layout.tsx` (декоративная колонка + карточка) и общие иконки из `src/app/icons.tsx` — новую auth-страницу добавляй через `AuthLayout`, а не копированием разметки.
-- `POST /auth/login` возвращает одинаковый `401` и на неверный пароль, и на незнакомый e-mail (см. `apps/api/CLAUDE.md`) — ошибка входа всегда общая для формы (`Alert`), не привязана к полю; `registerAction`/`loginAction` эту разницу с 409 регистрации не путают.
-- Главная (`src/app/page.tsx`) — один маршрут с двумя видами: `getSession()` есть → приветствие, счётчик встреч и последние 3 (данные из `src/lib/meetings.ts`, помечены как заглушка — реального функционала встреч ещё нет), кнопка выхода (`form action={logoutAction}`, server action в `src/app/logout-action.ts`); `getSession()` нет → карточка-приглашение со ссылкой на регистрацию и CTA на вход/регистрацию (`src/app/guest-cta.tsx`, клиентский компонент — HeroUI `Button` не умеет `href`, переход делает через `useRouter().push`, как в `RegistrationSuccess`).
-- Следовать `eslint-config-next` (core-web-vitals + typescript) — не отключать правила без причины.
-- Docker: dev-запуск описан в `Dockerfile.dev` и в корневом `docker-compose.yml` (сервис `web`, порт 3000).
+- Бэкенд вызывается **только с сервера** (server actions/серверные компоненты) через `src/lib/api.ts` (`apiPost`/`apiGet`/`apiDelete`, `apiUrl()` — для сырого `fetch`, например стрим файла). Адрес — `API_URL` (`http://api:3000` в compose, недоступен из браузера). CORS на бэкенде (`CORS_ORIGIN`) — задел на будущее, сегодняшнему серверному вызову не нужен. `apiGet`/`apiDelete` требуют `accessToken` для маршрутов под `JwtAuthGuard`.
+- Access-токен из `POST /auth/register`/`login` — в httpOnly-cookie (`access-token.ts`): `getAccessToken()` для `Authorization: Bearer`, `getSession()` читает `{userId, email}` из payload JWT без проверки подписи (её всё равно проверяет бэкенд) — для приветствия и сравнения с `Meeting.organizerId`, `clearAccessToken()` — для выхода.
+- Страница встречи (`meetings/[meetingId]/page.tsx`, серверный компонент) — редирект неаутентифицированных на `/auth/login`, при `403`/`404` карточка-состояние вместо страницы, иначе `meeting-file-list.tsx` (email резолвится по `uploadedById` через `meeting.participants`). Организатор видит `delete-file-button.tsx` — после удаления `toast.success(...)` + `router.refresh()`, чтобы серверный компонент перечитал список без отдельного клиентского состояния.
+- Скачивание файла — через собственный Route Handler `files/[fileId]/route.ts`, не напрямую на бэкенд: браузеру нужен обычный `href`, а бэкенд вызывается только с сервера. Хендлер проксирует запрос с `Authorization` из cookie и стримит ответ с оригинальными заголовками `Content-Type`/`Content-Disposition`/`Content-Length`.
+- Загрузка файла (`file-upload-form.tsx` + `meeting-file-upload.ts`) — единственное исключение из «только с сервера»: запрос идёт браузер→API напрямую через `XMLHttpRequest` (не `fetch` — только у него есть `upload.onprogress` для прогресса). Поэтому `page.tsx` передаёт `accessToken` клиентскому компоненту пропом (единственное такое место в проекте), адрес бэкенда — `NEXT_PUBLIC_API_URL` (доступен в браузере, порт хоста, а не docker-имя сервиса). `meeting-file-upload.ts` дублирует лимит размера и mime-типы по категориям (см. `MEETING_FILE_MAX_SIZE_BYTES`/`MEETING_FILE_ALLOWED_*_MIME_TYPES` в `apps/api/CLAUDE.md`) только как UI-подсказку (по `file.type`, не всегда надёжному) — не замену серверной проверки.
+- Валидация форм в `auth-credentials.ts` дублирует DTO бэкенда — тоже подсказка: server action проверяет данные ещё раз.
+
+### Формы
+
+- `useActionState` + server action; ошибки — в `fieldErrors`/общей ошибке через `FieldError`/`Alert`. Ошибку конкретного поля (например, занятый e-mail — 409) — в `fieldErrors`, не общим сообщением.
+- `Form` из HeroUI — `validationBehavior="aria"`, `isInvalid`/`FieldError` вручную: иначе `FieldError` не показывает нативные сообщения, а react-aria гасит браузерную подсказку — пользователь не видит ничего. Отправку невалидной формы блокирует `onSubmit`.
+- Поля контролируемые, action вызывается вручную из `onSubmit` (`startTransition(() => formAction(formData))`), не через `action={formAction}` — иначе React после ответа сбрасывает форму и react-aria следом обнуляет контролируемые значения (пароль пропал бы вместе с ошибкой). Форма без JS не работает.
+- Общие ошибки — в постоянном контейнере `role="alert"` (`empty:hidden`); после ошибки фокус программно уходит на первое проблемное поле (иначе остаётся на кнопке, скринридер молчит). Экран успеха заменяет форму вместе с заголовком и берёт фокус на свой `h1`.
+- У каждого поля — постоянный `Description`: HeroUI сам подменяет его на `FieldError` при ошибке, поэтому строка сообщения не дёргает вёрстку. Не заменяй условным рендером.
+- `/auth/register`, `/auth/login` редиректят авторизованных на `/` (`hasAccessToken()`); обе используют `auth-layout.tsx` и `icons.tsx` — новую auth-страницу добавляй через `AuthLayout`, не копированием разметки.
+- `POST /auth/login` возвращает одинаковый `401` на неверный пароль и незнакомый e-mail — ошибка всегда общая (`Alert`), не привязана к полю.
+
+### Прочее
+
+- Главная (`page.tsx`) — один маршрут: с сессией — приветствие и последние встречи (`lib/meetings.ts`, заглушка), кнопка выхода (`form action={logoutAction}`); без сессии — карточка-приглашение (`guest-cta.tsx`, клиент — HeroUI `Button` не умеет `href`, переход через `useRouter().push()`).
+- Следовать `eslint-config-next` — не отключать правила без причины.
+- Docker: `Dockerfile.dev` + сервис `web` в корневом `docker-compose.yml` (порт 3000).
 
 ## Скиллы
 
-Использовать по назначению, не дожидаясь явной просьбы (см. также сводную таблицу в корневом `CLAUDE.md`):
+Использовать по назначению, не дожидаясь явной просьбы (см. также таблицу в корневом `CLAUDE.md`):
 
-- **`heroui-react`** — вызывай при любой работе с компонентами HeroUI v3: вёрстка новых элементов, установка/обновление `@heroui/react`, настройка тем, поиск актуальной документации по конкретному компоненту. Не полагайся на память об API HeroUI — она меняется между мажорными версиями (см. отличия v3 от v2 в разделе «Соглашения» выше).
-- **`vercel-react-best-practices`** — вызывай при написании, ревью или рефакторинге React/Next.js кода: паттерны рендеринга, работы с данными (server actions, RSC), размера бандла.
-- **`ui-ux-pro-max`** — обязателен в процессе «Проверка UI-изменений» ниже.
+- **`heroui-react`** — любая работа с компонентами HeroUI v3 (вёрстка, установка, темизация, документация) — API меняется между мажорами, не полагайся на память.
+- **`vercel-react-best-practices`** — написание/ревью/рефакторинг React/Next.js кода.
+- **`ui-ux-pro-max`** — обязателен в «Проверка UI-изменений» ниже.
 
 ## Проверка UI-изменений (обязательно)
 
-Любое изменение, влияющее на UI (разметка, стили, `globals.css`, состояния форм, темы, новые страницы и компоненты), нельзя считать выполненным без визуальной проверки в браузере. Правило не про «работает ли код», а про то, как результат выглядит и ощущается — статического чтения диффа тут недостаточно.
+Любое изменение UI нельзя считать выполненным без визуальной проверки в браузере — статического чтения диффа недостаточно.
 
-Порядок:
+1. Скилл `ui-ux-pro-max` — до и/или после правок; сверяй итог с его рекомендациями, не только с личным вкусом.
+2. Playwright MCP (`.mcp.json`, `mcp__playwright__browser_*`) — подними окружение (`docker compose up -d`), открой `http://localhost:3000`. Навигация, снапшот доступности (`browser_snapshot`), скриншоты, взаимодействие (`browser_click`/`type`/`fill_form`). Не пропускать даже при уверенности в вёрстке — только реальный рендер подтверждает результат.
 
-1. **Скилл `ui-ux-pro-max`** — вызывай его до и/или после правок: он даёт ориентиры по вёрстке, цветам, типографике, отступам, доступности и анимации. Итоговый вид сверяй с его рекомендациями, а не только с личным вкусом.
-2. **Playwright MCP** (`.mcp.json`, сервер `playwright`) — подними dev-окружение (`docker compose up -d`) и открой страницу по `http://localhost:3000`. Проверяй через MCP-инструменты `mcp__playwright__browser_*`: навигация, снапшот доступности (`browser_snapshot`), скриншоты (`browser_take_screenshot`), взаимодействие (`browser_click`, `browser_type`, `browser_fill_form`). Пропускать этот шаг нельзя даже при уверенности, что вёрстка корректна — только реальный рендер в браузере подтверждает результат.
+Чек-лист: обе темы; мобильная/десктопная ширина (`browser_resize`, брейкпоинт `md`); hover/focus (клавиатура)/disabled/загрузка/ошибка/успех; отправка невалидной формы с ответом бэкенда (сообщения под полями, без скачков вёрстки); чистая консоль (`browser_console_messages`).
 
-Минимальный чек-лист прогона:
-
-- обе темы — светлая и тёмная (переключатель темы на странице);
-- мобильная и десктопная ширины (`browser_resize`, ориентир — брейкпоинт `md`);
-- интерактивные состояния: hover, focus (обход с клавиатуры), disabled, загрузка, ошибка, успех;
-- формы — отправка невалидных данных и ответ бэкенда с ошибкой (сообщения под полями, отсутствие скачков вёрстки);
-- консоль браузера чистая (`browser_console_messages`) — ошибок и предупреждений гидратации нет.
-
-Найденные визуальные дефекты чини сразу и перепроверяй тем же способом. В отчёте о работе указывай, что именно было проверено визуально; если проверить не удалось (например, окружение не поднимается) — прямо скажи об этом, а не выдавай изменение за проверенное.
+Найденные дефекты чини сразу и перепроверяй тем же способом. Если проверить не удалось (например, окружение не поднимается) — прямо скажи об этом, а не выдавай изменение за проверенное.
 
 ## Поддержание документации в актуальном состоянии
 
-Если меняешь архитектуру `apps/web` — структуру каталогов внутри `src/`, набор npm-скриптов, ключевые зависимости (Next.js, React, роутинг), подход к стилям/состоянию и т.п. — обнови этот файл в том же изменении. Устаревшая документация (пути, команды, соглашения, которых уже нет в коде) не допускается — считай задачу незавершённой, пока `CLAUDE.md` не приведён в соответствие с фактическим состоянием кода. Изменения, затрагивающие весь монорепозиторий (не только `web`), отражай также в корневом `CLAUDE.md`.
+Меняешь архитектуру `apps/web` (структуру `src/`, npm-скрипты, ключевые зависимости, подход к стилям/состоянию) — обнови этот файл в том же изменении; устаревшая документация — незавершённая задача. Изменения, затрагивающие весь монорепозиторий, отражай также в корневом `CLAUDE.md`.
 
 Все скриншоты сохраняй в папку /screenshot
