@@ -1,6 +1,6 @@
 'use client';
 
-import { RouterProvider } from '@heroui/react';
+import { RouterProvider, Toast } from '@heroui/react';
 import { ThemeProvider } from 'next-themes';
 import { useRouter } from 'next/navigation';
 import type { ReactNode } from 'react';
@@ -10,7 +10,9 @@ import type { ReactNode } from 'react';
  * - переключатель темы, вешающий класс `light`/`dark` на <html>
  *   (селекторы темы HeroUI);
  * - `RouterProvider` из react-aria: без него компоненты HeroUI с `href`
- *   (Link и т.п.) делают полную перезагрузку вместо навигации Next.
+ *   (Link и т.п.) делают полную перезагрузку вместо навигации Next;
+ * - `Toast.Provider`: рендерит очередь тостов, вызываемых через `toast(...)`
+ *   из любого клиентского компонента (например, после удаления файла).
  */
 export function Providers({ children }: { children: ReactNode }) {
   const router = useRouter();
@@ -23,6 +25,7 @@ export function Providers({ children }: { children: ReactNode }) {
     >
       <RouterProvider navigate={(path) => router.push(path)}>
         {children}
+        <Toast.Provider />
       </RouterProvider>
     </ThemeProvider>
   );

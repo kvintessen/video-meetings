@@ -40,16 +40,30 @@ export async function clearAccessToken(): Promise<void> {
   cookieStore.delete(ACCESS_TOKEN_COOKIE);
 }
 
+/**
+ * Сырой access-токен для запросов к защищённым маршрутам бэкенда
+ * (`Authorization: Bearer <token>`) — в отличие от `getSession()`, не
+ * разбирает payload.
+ */
+export async function getAccessToken(): Promise<string | null> {
+  const cookieStore = await cookies();
+
+  return cookieStore.get(ACCESS_TOKEN_COOKIE)?.value ?? null;
+}
+
 export interface Session {
+  /** id пользователя (JWT `sub`) — для сравнения с `Meeting.organizerId`. */
+  userId: string;
   email: string;
 }
 
 /**
- * Текущая сессия для отображения (например, e-mail в приветствии на главной).
- * Читает payload JWT из cookie, но не проверяет подпись — токен кладёт только
- * наш собственный сервер (см. `storeAccessToken`), а авторизацию запросов
- * к бэкенду всё равно проверяет он сам. Как и `hasAccessToken`, этого
- * достаточно для UI и не заменяет серверную проверку.
+ * Текущая сессия для отображения (например, e-mail в приветствии на главной)
+ * и для сравнений на клиенте (например, организатор ли текущий пользователь
+ * встречи). Читает payload JWT из cookie, но не проверяет подпись — токен
+ * кладёт только наш собственный сервер (см. `storeAccessToken`), а
+ * авторизацию запросов к бэкенду всё равно проверяет он сам. Как и
+ * `hasAccessToken`, этого достаточно для UI и не заменяет серверную проверку.
  */
 export async function getSession(): Promise<Session | null> {
   const cookieStore = await cookies();
@@ -59,12 +73,10 @@ export async function getSession(): Promise<Session | null> {
     return null;
   }
 
-  const email = decodeJwtEmail(token);
-
-  return email ? { email } : null;
+  return decodeJwtPayload(token);
 }
 
-function decodeJwtEmail(token: string): string | null {
+function decodeJwtPayload(token: string): Session | null {
   const payloadSegment = token.split('.')[1];
 
   if (!payloadSegment) {
@@ -74,9 +86,11 @@ function decodeJwtEmail(token: string): string | null {
   try {
     const payload = JSON.parse(
       Buffer.from(payloadSegment, 'base64url').toString('utf8'),
-    ) as { email?: unknown };
+    ) as { sub?: unknown; email?: unknown };
 
-    return typeof payload.email === 'string' ? payload.email : null;
+    return typeof payload.sub === 'string' && typeof payload.email === 'string'
+      ? { userId: payload.sub, email: payload.email }
+      : null;
   } catch {
     return null;
   }
